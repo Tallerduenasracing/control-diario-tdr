@@ -1,0 +1,1626 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Control Diario TDR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control TDR">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#05070B">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Saira:ital,wght@1,600;1,800;1,900&display=swap" rel="stylesheet">
+<style>
+/* Layout: app de una columna para celular, barra superior fija, navegación inferior de 3 pestañas.
+   Paleta oficial TDR (misma que System TDR AutoCheck): negro profundo, rojo de marca, tarjetas grafito. */
+:root {
+  --rojo: #D81F32;
+  --boton: #E11D2E;
+  --fondo: #05070B;
+  --container: #0B0F14;
+  --tarjeta-alta: #141820;
+  --campo: #080B10;
+  --borde: #242A32;
+  --texto: #F5F7FA;
+  --texto-2: #A8AFBA;
+  --hint: #6F7885;
+  --verde: #2E9E5B;
+  --verde-claro: #4CC27F;
+  --naranja: #E8932E;
+  --azul: #5B7FD6;
+  --rojo-suave: rgba(216, 31, 50, 0.14);
+  --verde-suave: rgba(46, 158, 91, 0.14);
+  --naranja-suave: rgba(232, 147, 46, 0.14);
+  --radio: 12px;
+  --radio-sm: 8px;
+  --letra-marca: 'Saira', 'Arial Black', Impact, sans-serif;
+  --letra: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  background-color: var(--fondo);
+  background-image:
+    linear-gradient(115deg, transparent 0 62%, rgba(216,31,50,0.10) 62.2%, transparent 66%),
+    linear-gradient(115deg, transparent 0 70%, rgba(216,31,50,0.06) 70.2%, transparent 72%),
+    radial-gradient(ellipse at 50% 0%, #11151C 0%, var(--fondo) 70%);
+  background-attachment: fixed;
+  color: var(--texto);
+  font-family: var(--letra);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--rojo); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--fondo); }
+
+/* ---------- Barra superior ---------- */
+.barra {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+  background: rgba(5, 7, 11, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--borde);
+}
+.barra-in {
+  max-width: 640px; margin: 0 auto;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; align-items: center; gap: 12px;
+}
+.barra img { height: 38px; width: auto; display: block; }
+.marca { display: grid; line-height: 1.05; }
+.marca b { font-family: var(--letra-marca); font-style: italic; font-weight: 900; font-size: 18px; letter-spacing: 0.02em; text-transform: uppercase; }
+.marca b span { color: var(--rojo); }
+.marca small { color: var(--texto-2); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.estado-red { margin-left: auto; font-size: 11.5px; color: var(--hint); text-align: right; }
+.estado-red.alerta { color: var(--naranja); }
+
+/* ---------- Contenido ---------- */
+main {
+  max-width: 640px; margin: 0 auto;
+  padding-block: 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 16px;
+}
+.tarjeta {
+  background: linear-gradient(180deg, var(--tarjeta-alta) 0%, var(--container) 60%);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 12px 30px rgba(0,0,0,0.45);
+  min-width: 0;
+}
+.tarjeta-cab {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 16px; border-bottom: 1px solid var(--borde);
+}
+.tarjeta-cab h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.tarjeta-cuerpo { padding: 14px 16px; display: grid; gap: 12px; }
+.titulo-seccion {
+  font-family: var(--letra-marca); font-style: italic; font-weight: 800;
+  font-size: 22px; text-transform: uppercase; letter-spacing: 0.02em; margin: 0;
+  text-wrap: balance;
+}
+.titulo-seccion span { color: var(--rojo); }
+.eyebrow { font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--hint); }
+
+/* Navegador de fecha */
+.nav-fecha { display: flex; align-items: center; gap: 8px; }
+.nav-fecha .centro { flex: 1; min-width: 0; text-align: center; }
+.nav-fecha .centro b { display: block; font-size: 17px; text-transform: capitalize; }
+.nav-fecha .centro small { color: var(--texto-2); font-size: 12.5px; }
+.btn-icono {
+  width: 42px; height: 42px; border-radius: var(--radio-sm);
+  border: 1px solid var(--borde); background: var(--campo);
+  display: grid; place-items: center; flex: none;
+}
+.btn-icono svg { width: 18px; height: 18px; }
+.chip-hoy { font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--borde); background: transparent; color: var(--texto-2); margin-top: 4px; }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kpi { padding: 12px; display: grid; gap: 4px; }
+.kpi .eyebrow { font-size: 10.5px; }
+.kpi b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.ing b { color: var(--verde-claro); }
+.kpi.gas b { color: #FF5A68; }
+.kpi.caja { background: linear-gradient(135deg, #B81627 0%, #7E0F1B 100%); border-color: #C81B2D; }
+.kpi.caja .eyebrow { color: rgba(255,255,255,0.75); }
+
+/* Botones grandes de registro */
+.acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn-grande {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  height: 58px; border-radius: var(--radio); border: 1px solid var(--borde);
+  font-weight: 700; font-size: 16px;
+}
+.btn-grande svg { width: 22px; height: 22px; }
+.btn-grande.ing { background: linear-gradient(180deg, #1C7A45, #13552F); border-color: #2E9E5B; }
+.btn-grande.gas { background: linear-gradient(180deg, var(--boton), #A3121F); border-color: #F0394A; }
+.btn { height: 46px; padding: 0 16px; border-radius: var(--radio-sm); border: 1px solid var(--borde); background: var(--campo); font-weight: 600; }
+.btn.primario { background: var(--boton); border-color: var(--boton); color: #fff; }
+.btn.peligro { background: transparent; border-color: #7E0F1B; color: #FF6B78; }
+.btn.peligro.armado { background: var(--rojo); color: #fff; border-color: var(--rojo); }
+.btn:disabled, .btn-grande:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-ancho { width: 100%; }
+
+/* Lista de movimientos */
+.lista { display: grid; }
+.mov {
+  display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 12px 16px; border: 0; border-bottom: 1px solid rgba(36,42,50,0.7);
+  background: transparent; text-align: left; width: 100%;
+}
+.mov:last-child { border-bottom: 0; }
+.mov:hover { background: rgba(255,255,255,0.025); }
+.mov .franja { align-self: stretch; border-radius: 4px; background: var(--verde); }
+.mov.gasto .franja { background: var(--rojo); }
+.mov.gasto.inversion .franja { background: var(--azul); }
+.mov .info { min-width: 0; display: grid; gap: 3px; }
+.mov .info b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mov .info small { color: var(--texto-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mov .monto { font-weight: 700; white-space: nowrap; }
+.mov.ingreso .monto { color: var(--verde-claro); }
+.mov.gasto .monto { color: #FF7380; }
+.pill { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 5px; vertical-align: 1px; margin-right: 4px; }
+.pill.anticipo { background: var(--naranja-suave); color: var(--naranja); }
+.pill.inv { background: rgba(91,127,214,0.16); color: #8FA8EA; }
+.pill.ticket { background: rgba(255,255,255,0.06); color: var(--texto-2); }
+
+.vacio { padding: 22px 16px; text-align: center; color: var(--texto-2); display: grid; gap: 6px; }
+.vacio b { color: var(--texto); }
+
+/* Corte del día */
+.corte-filas { display: grid; gap: 8px; }
+.fila-dato { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.fila-dato span:first-child { color: var(--texto-2); }
+.fila-dato.total { border-top: 1px solid var(--borde); padding-top: 8px; font-weight: 700; }
+.resultado { padding: 10px 12px; border-radius: var(--radio-sm); font-weight: 600; display: flex; justify-content: space-between; gap: 10px; }
+.resultado.ok { background: var(--verde-suave); color: var(--verde-claro); }
+.resultado.sobra { background: var(--naranja-suave); color: var(--naranja); }
+.resultado.falta { background: var(--rojo-suave); color: #FF6B78; }
+
+/* Campos */
+.campo { display: grid; gap: 6px; min-width: 0; }
+.campo label, .campo .etq { font-size: 13px; color: var(--texto-2); font-weight: 500; }
+.campo .etq em { color: var(--hint); font-style: normal; font-weight: 400; }
+.input {
+  width: 100%; height: 48px; padding: 0 14px;
+  background: var(--campo); border: 1px solid var(--borde); border-radius: var(--radio-sm);
+  outline: none; font-size: 16px;
+}
+textarea.input { height: auto; min-height: 74px; padding: 12px 14px; resize: vertical; }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--texto-2) 50%), linear-gradient(135deg, var(--texto-2) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 15px) 21px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
+.input:focus { border-color: var(--rojo); }
+.input.monto { height: 60px; font-size: 28px; font-weight: 700; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ayuda { font-size: 12.5px; color: var(--hint); margin: 0; }
+
+.segmento { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmento label { flex: 1 1 auto; position: relative; }
+.segmento input { position: absolute; opacity: 0; pointer-events: none; }
+.segmento span {
+  display: block; text-align: center; padding: 11px 10px; border-radius: var(--radio-sm);
+  border: 1px solid var(--borde); background: var(--campo); color: var(--texto-2); font-size: 14px; font-weight: 500;
+}
+.segmento input:checked + span { border-color: var(--rojo); background: var(--rojo-suave); color: var(--texto); font-weight: 600; }
+.segmento input:focus-visible + span { outline: 2px solid var(--rojo); outline-offset: 2px; }
+
+.foto-ticket { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.foto-ticket img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radio-sm); border: 1px solid var(--borde); }
+.foto-ticket input[type=file] { font-size: 13px; color: var(--texto-2); max-width: 100%; }
+
+/* Hoja inferior (formularios) */
+.velo { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 40; }
+.hoja {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 41;
+  max-height: 92vh; overflow-y: auto;
+  background: var(--container); border-top: 2px solid var(--rojo);
+  border-radius: 18px 18px 0 0;
+  padding-block: 8px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+.hoja-in {
+  max-width: 640px; margin: 0 auto; display: grid; gap: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.hoja .asa { width: 44px; height: 4px; border-radius: 4px; background: var(--borde); margin: 4px auto 6px; }
+.hoja-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hoja-cab h3 { margin: 0; font-family: var(--letra-marca); font-style: italic; font-weight: 800; font-size: 21px; text-transform: uppercase; }
+.hoja-pie { display: flex; gap: 10px; }
+.hoja-pie .btn.primario { flex: 1; height: 52px; font-size: 16px; }
+.error { color: #FF6B78; font-size: 13px; margin: 0; }
+
+/* Navegación inferior */
+.nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  background: rgba(8, 11, 16, 0.96); backdrop-filter: blur(10px);
+  border-top: 1px solid var(--borde);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.nav-in { max-width: 640px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); }
+.nav button {
+  background: transparent; border: 0; padding: 10px 4px 12px; display: grid; justify-items: center; gap: 4px;
+  color: var(--hint); font-size: 12px; font-weight: 600; position: relative;
+}
+.nav button svg { width: 22px; height: 22px; }
+.nav button[aria-current="page"] { color: var(--texto); }
+.nav button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; background: var(--rojo); border-radius: 0 0 3px 3px; }
+
+/* Semana */
+.resumen-tabla { display: grid; gap: 0; }
+.resumen-tabla .fila-dato { padding: 9px 0; border-bottom: 1px dashed rgba(36,42,50,0.9); }
+.resumen-tabla .fila-dato.sub { padding-left: 14px; font-size: 13.5px; }
+.resumen-tabla .fila-dato.total { border-bottom: 0; font-size: 16px; }
+.pos { color: var(--verde-claro); }
+.neg { color: #FF7380; }
+.barras { display: grid; gap: 10px; }
+.barra-cat { display: grid; gap: 5px; }
+.barra-cat .linea { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.barra-cat .linea span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-cat .pista { height: 8px; border-radius: 6px; background: var(--campo); overflow: hidden; border: 1px solid var(--borde); }
+.barra-cat .relleno { height: 100%; background: var(--rojo); border-radius: 6px; }
+.barra-cat.inversion .relleno { background: var(--azul); }
+.dias { display: grid; }
+.dia { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid rgba(36,42,50,0.7); font-size: 13.5px; background: transparent; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; }
+.dia:last-child { border-bottom: 0; }
+.dia b { text-transform: capitalize; font-weight: 600; }
+.dia small { display: block; color: var(--hint); font-size: 11.5px; }
+.estado-corte { font-size: 11px; padding: 3px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.estado-corte.si { background: var(--verde-suave); color: var(--verde-claro); }
+.estado-corte.no { background: rgba(255,255,255,0.05); color: var(--hint); }
+.estado-corte.dif { background: var(--naranja-suave); color: var(--naranja); }
+.aviso-viernes { padding: 12px 14px; border-radius: var(--radio); background: var(--rojo-suave); border: 1px solid #7E0F1B; font-size: 14px; }
+.btn-pdf { height: 56px; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn-pdf svg { width: 20px; height: 20px; }
+
+/* Concepto inversión vs operación */
+.concepto { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.concepto > div { padding: 12px; border-radius: var(--radio-sm); background: var(--campo); border: 1px solid var(--borde); display: grid; gap: 6px; align-content: start; font-size: 13.5px; }
+.concepto h4 { margin: 0; font-size: 14px; }
+.concepto .op h4 { color: #FF7380; }
+.concepto .inv h4 { color: #8FA8EA; }
+.concepto ul { margin: 0; padding-left: 18px; color: var(--texto-2); display: grid; gap: 3px; }
+.concepto p { margin: 0; color: var(--texto-2); }
+
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 50;
+  background: #1B212A; border: 1px solid var(--borde); border-left: 3px solid var(--verde);
+  padding: 10px 16px; border-radius: var(--radio-sm); font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  max-width: calc(100% - 32px);
+}
+.toast.malo { border-left-color: var(--rojo); }
+
+@media (max-width: 380px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi.caja { grid-column: 1 / -1; }
+  .concepto { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hoja { animation: subir 0.22s ease-out; }
+  @keyframes subir { from { transform: translateY(30px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+}
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="barra-in">
+    <img src="emblema-tdr-claro.svg" alt="Taller Dueñas Racing">
+    <div class="marca">
+      <b>Control <span>Diario</span></b>
+      <small>Taller Dueñas Racing</small>
+    </div>
+    <div class="estado-red" id="estadoRed">Cargando…</div>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<nav class="nav" aria-label="Secciones">
+  <div class="nav-in">
+    <button type="button" data-tab="hoy" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      Día
+    </button>
+    <button type="button" data-tab="semana">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+      Corte semanal
+    </button>
+    <button type="button" data-tab="fondo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg>
+      Fondo del jefe
+    </button>
+  </div>
+</nav>
+
+<div id="capaHoja"></div>
+<div id="capaToast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="tdr-nube.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+/* ================= Catálogos ================= */
+const CATEGORIAS = {
+  operacion: [
+    'Refacciones para un trabajo',
+    'Consumibles (aceite, grasa, limpiadores)',
+    'Trabajo externo (torno, rectificadora, grúa)',
+    'Servicios del local (luz, agua, internet)',
+    'Comida y pasajes',
+    'Limpieza y papelería',
+    'Otro gasto de operación'
+  ],
+  inversion: [
+    'Herramienta',
+    'Equipo (scanner, gato, compresor)',
+    'Mejoras al taller',
+    'Refacciones para inventario',
+    'Otra inversión'
+  ]
+};
+const PAGOS = ['Efectivo', 'Transferencia', 'Tarjeta'];
+/* "Mi bolsa": el encargado pagó con su propio dinero. Cuenta como gasto del taller,
+   no sale de caja ni de banco y queda como deuda del taller con él hasta que se le reembolse. */
+const PAGOS_GASTO = ['Efectivo', 'Transferencia', 'Tarjeta', 'Mi bolsa'];
+const TIPOS_INGRESO = ['Pago completo', 'Anticipo', 'Liquidación', 'Otro ingreso'];
+
+/* ================= Utilidades ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
+const fmt = (n) => dinero.format(Number(n) || 0);
+const fmtSigno = (n) => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+const pad = (n) => String(n).padStart(2, '0');
+const aISO = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const deISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const hoyISO = () => aISO(new Date());
+const sumarDias = (s, n) => { const d = deISO(s); d.setDate(d.getDate() + n); return aISO(d); };
+/* La semana del taller corre de sábado a viernes; el corte es el viernes. */
+const viernesDe = (s) => { const d = deISO(s); return sumarDias(s, (5 - d.getDay() + 7) % 7); };
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaLarga = (s) => { const d = deISO(s); return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()]; };
+const fechaCorta = (s) => { const d = deISO(s); return DIAS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + MES_C[d.getMonth()]; };
+const horaAhora = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const redondear = (n) => Math.round(n * 100) / 100;
+const leerMonto = (v) => { const n = parseFloat(String(v).replace(/[$,\s]/g, '')); return isFinite(n) ? redondear(n) : NaN; };
+
+const ICON = {
+  izq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+  der: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
+  mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  menos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+  cerrar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>'
+};
+
+/* ================= Estado ================= */
+const S = {
+  tab: 'hoy',
+  fecha: hoyISO(),
+  semanaFin: viernesDe(hoyISO()),
+  movs: [], fondos: [], cortes: {}, config: {},
+  cargado: { movs: false, fondos: false, cortes: false },
+  db: null, assets: null, downloads: null,
+  sinDb: false, soloLectura: false
+};
+
+/* ================= Cálculos ================= */
+function saldoHasta(fecha) {
+  // Dinero al final de `fecha` (incluida): efectivo en caja, banco, y lo que el taller le debe al encargado.
+  // total = saldo neto del taller = efectivo + banco − pendiente de reembolsar.
+  let ef = 0, bk = 0, pend = 0;
+  const suma = (pago, n) => { if (pago === 'Efectivo') ef += n; else bk += n; };
+  for (const f of S.fondos) if (f.fecha <= fecha) suma(f.pago, f.monto);
+  for (const m of S.movs) {
+    if (m.fecha > fecha) continue;
+    if (m.tipo === 'ingreso') suma(m.pago, m.monto);
+    else if (m.tipo === 'reembolso') { suma(m.pago, -m.monto); pend -= m.monto; }
+    else if (m.pago === 'Mi bolsa') pend += m.monto;
+    else suma(m.pago, -m.monto);
+  }
+  return { efectivo: redondear(ef), banco: redondear(bk), pendiente: redondear(pend), total: redondear(ef + bk - pend) };
+}
+function movsDe(desde, hasta) {
+  return S.movs.filter(m => m.fecha >= desde && m.fecha <= hasta)
+    .sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')) || (a.creado || 0) - (b.creado || 0));
+}
+function resumenDia(fecha) {
+  const ms = movsDe(fecha, fecha);
+  let ing = 0, gas = 0, ingEf = 0, gasEf = 0, bolsa = 0, reembEf = 0;
+  for (const m of ms) {
+    if (m.tipo === 'ingreso') { ing += m.monto; if (m.pago === 'Efectivo') ingEf += m.monto; }
+    else if (m.tipo === 'reembolso') { if (m.pago === 'Efectivo') reembEf += m.monto; }
+    else { gas += m.monto; if (m.pago === 'Efectivo') gasEf += m.monto; if (m.pago === 'Mi bolsa') bolsa += m.monto; }
+  }
+  const fondosDia = S.fondos.filter(f => f.fecha === fecha);
+  const fondoEf = fondosDia.filter(f => f.pago === 'Efectivo').reduce((a, f) => a + f.monto, 0);
+  const inicial = saldoHasta(sumarDias(fecha, -1));
+  const final = saldoHasta(fecha);
+  return { ms, ing: redondear(ing), gas: redondear(gas), ingEf: redondear(ingEf), gasEf: redondear(gasEf), bolsa: redondear(bolsa), reembEf: redondear(reembEf), fondoEf: redondear(fondoEf), inicial, final };
+}
+function resumenSemana(fin) {
+  const ini = sumarDias(fin, -6);
+  const ms = movsDe(ini, fin);
+  const r = {
+    ini, fin, ms,
+    saldoInicial: saldoHasta(sumarDias(ini, -1)),
+    saldoFinal: saldoHasta(fin),
+    fondos: S.fondos.filter(f => f.fecha >= ini && f.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha)),
+    ingresos: ms.filter(m => m.tipo === 'ingreso'),
+    gastos: ms.filter(m => m.tipo === 'gasto'),
+    porCategoria: {}, porPago: {}
+  };
+  r.totalFondos = redondear(r.fondos.reduce((a, f) => a + f.monto, 0));
+  r.totalIng = redondear(r.ingresos.reduce((a, m) => a + m.monto, 0));
+  r.anticipos = redondear(r.ingresos.filter(m => m.ingresoTipo === 'Anticipo').reduce((a, m) => a + m.monto, 0));
+  r.otrosIng = redondear(r.totalIng - r.anticipos);
+  r.gastoOp = redondear(r.gastos.filter(m => m.clase !== 'inversion').reduce((a, m) => a + m.monto, 0));
+  r.gastoInv = redondear(r.gastos.filter(m => m.clase === 'inversion').reduce((a, m) => a + m.monto, 0));
+  r.totalGas = redondear(r.gastoOp + r.gastoInv);
+  for (const g of r.gastos) {
+    const k = g.categoria || 'Sin categoría';
+    r.porCategoria[k] = r.porCategoria[k] || { monto: 0, clase: g.clase };
+    r.porCategoria[k].monto = redondear(r.porCategoria[k].monto + g.monto);
+  }
+  r.bolsa = r.gastos.filter(m => m.pago === 'Mi bolsa');
+  r.totalBolsa = redondear(r.bolsa.reduce((a, m) => a + m.monto, 0));
+  r.reembolsos = ms.filter(m => m.tipo === 'reembolso');
+  r.totalReemb = redondear(r.reembolsos.reduce((a, m) => a + m.monto, 0));
+  for (const m of ms) {
+    if (m.tipo === 'reembolso') continue;
+    r.porPago[m.pago] = r.porPago[m.pago] || { ing: 0, gas: 0 };
+    r.porPago[m.pago][m.tipo === 'ingreso' ? 'ing' : 'gas'] += m.monto;
+  }
+  r.dias = [];
+  for (let i = 0; i < 7; i++) {
+    const f = sumarDias(ini, i);
+    const d = resumenDia(f);
+    r.dias.push({ fecha: f, ing: d.ing, gas: d.gas, esperado: d.final.efectivo, corte: S.cortes[f] || null, n: d.ms.length });
+  }
+  return r;
+}
+function acumulado(hasta) {
+  const fondos = S.fondos.filter(f => f.fecha <= hasta);
+  const ms = S.movs.filter(m => m.fecha <= hasta);
+  const capital = fondos.reduce((a, f) => a + f.monto, 0);
+  const ing = ms.filter(m => m.tipo === 'ingreso').reduce((a, m) => a + m.monto, 0);
+  const op = ms.filter(m => m.tipo === 'gasto' && m.clase !== 'inversion').reduce((a, m) => a + m.monto, 0);
+  const inv = ms.filter(m => m.tipo === 'gasto' && m.clase === 'inversion').reduce((a, m) => a + m.monto, 0);
+  return { capital: redondear(capital), ing: redondear(ing), op: redondear(op), inv: redondear(inv), saldo: saldoHasta(hasta) };
+}
+
+/* ================= Render ================= */
+function render() {
+  document.querySelectorAll('.nav button').forEach(b => {
+    if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  const app = $('#app');
+  if (S.tab === 'hoy') app.innerHTML = vistaDia();
+  else if (S.tab === 'semana') app.innerHTML = vistaSemana();
+  else app.innerHTML = vistaFondo();
+}
+
+function puedeEscribir() { return !!S.db && !S.soloLectura; }
+
+function avisoSinDb() {
+  if (!S.sinDb) return '';
+  return '<div class="aviso-viernes">No se pudo conectar el almacenamiento. Revisa tu conexión a internet y vuelve a abrir la app.</div>';
+}
+
+function vistaDia() {
+  const d = resumenDia(S.fecha);
+  const esHoy = S.fecha === hoyISO();
+  const listo = S.cargado.movs && S.cargado.fondos;
+  const corte = S.cortes[S.fecha];
+  const dis = puedeEscribir() ? '' : 'disabled';
+
+  let lista;
+  if (!listo && !S.sinDb) lista = '<div class="vacio">Cargando movimientos…</div>';
+  else if (!d.ms.length) lista = '<div class="vacio"><b>Sin movimientos este día</b><span>Usa los botones de arriba para registrar un ingreso (cobro de una reparación o anticipo) o un gasto (con su motivo).</span></div>';
+  else lista = d.ms.map(filaMov).join('');
+
+  // Corte del día
+  const esperado = d.final.efectivo;
+  let corteHtml;
+  if (corte) {
+    const dif = redondear(corte.contado - corte.esperado);
+    const cambio = Math.abs(redondear(corte.esperado - esperado)) >= 0.01;
+    corteHtml = `
+      ${resultadoDif(dif)}
+      <div class="fila-dato"><span>Efectivo contado</span><b class="num">${fmt(corte.contado)}</b></div>
+      ${corte.nota ? `<p class="ayuda">Nota: ${esc(corte.nota)}</p>` : ''}
+      ${cambio ? `<p class="ayuda" style="color:var(--naranja)">Se registraron cambios después del corte. Ahora el sistema espera ${fmt(esperado)}. Reabre el corte para cuadrarlo de nuevo.</p>` : ''}
+      <button class="btn btn-ancho" data-accion="reabrir-corte" ${dis}>Reabrir corte</button>`;
+  } else {
+    corteHtml = `
+      <div class="campo">
+        <label for="contado">¿Cuánto efectivo hay físicamente en caja?</label>
+        <input class="input num" id="contado" inputmode="decimal" placeholder="$0.00" ${dis}>
+      </div>
+      <div class="campo">
+        <label for="notaCorte">Nota del corte <span style="color:var(--hint)">(opcional)</span></label>
+        <input class="input" id="notaCorte" placeholder="Ej. faltan $50 de pasajes sin ticket" ${dis}>
+      </div>
+      <button class="btn primario btn-ancho" data-accion="cerrar-corte" ${dis}>Cerrar corte del día</button>`;
+  }
+
+  return `
+    ${avisoSinDb()}
+    <section class="tarjeta tarjeta-cuerpo">
+      <div class="nav-fecha">
+        <button class="btn-icono" data-accion="dia-ant" aria-label="Día anterior">${ICON.izq}</button>
+        <div class="centro">
+          <b>${esc(fechaLarga(S.fecha))}</b>
+          <small>${esHoy ? 'Hoy' : '<button class="chip-hoy" data-accion="ir-hoy">Ir a hoy</button>'}</small>
+        </div>
+        <button class="btn-icono" data-accion="dia-sig" aria-label="Día siguiente">${ICON.der}</button>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="tarjeta kpi ing"><span class="eyebrow">Ingresos</span><b class="num">${fmt(d.ing)}</b></div>
+      <div class="tarjeta kpi gas"><span class="eyebrow">Gastos</span><b class="num">${fmt(d.gas)}</b></div>
+      <div class="tarjeta kpi caja"><span class="eyebrow">Efectivo en caja</span><b class="num">${fmt(d.final.efectivo)}</b></div>
+    </section>
+
+    <section class="acciones">
+      <button class="btn-grande ing" data-accion="nuevo-ingreso" ${dis}>${ICON.mas} Ingreso</button>
+      <button class="btn-grande gas" data-accion="nuevo-gasto" ${dis}>${ICON.menos} Gasto</button>
+    </section>
+
+    ${d.final.pendiente > 0.009 ? `
+    <section class="tarjeta tarjeta-cuerpo" style="border-color:#7F4C12">
+      <div class="fila-dato"><span>El taller te debe (pagaste de tu bolsa)</span><b class="num" style="color:var(--naranja)">${fmt(d.final.pendiente)}</b></div>
+      <button class="btn btn-ancho" data-accion="nuevo-reembolso" ${dis}>Registrar reembolso</button>
+    </section>` : ''}
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Movimientos del día</h2><span class="eyebrow">${d.ms.length} registro${d.ms.length === 1 ? '' : 's'}</span></div>
+      <div class="lista">${lista}</div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Corte del día</h2><span class="estado-corte ${corte ? 'si' : 'no'}">${corte ? 'Cerrado' : 'Pendiente'}</span></div>
+      <div class="tarjeta-cuerpo">
+        <div class="corte-filas">
+          <div class="fila-dato"><span>Efectivo al iniciar el día</span><span class="num">${fmt(d.inicial.efectivo)}</span></div>
+          ${d.fondoEf ? `<div class="fila-dato"><span>+ Dinero recibido del jefe</span><span class="num pos">${fmt(d.fondoEf)}</span></div>` : ''}
+          <div class="fila-dato"><span>+ Cobros en efectivo</span><span class="num pos">${fmt(d.ingEf)}</span></div>
+          <div class="fila-dato"><span>− Gastos en efectivo</span><span class="num neg">${fmt(d.gasEf)}</span></div>
+          ${d.reembEf ? `<div class="fila-dato"><span>− Reembolsos al encargado</span><span class="num neg">${fmt(d.reembEf)}</span></div>` : ''}
+          <div class="fila-dato total"><span>Debe haber en caja</span><span class="num">${fmt(esperado)}</span></div>
+          <div class="fila-dato"><span>Movimiento en banco del día</span><span class="num">${fmtSigno(redondear(d.final.banco - d.inicial.banco))}</span></div>
+          ${d.bolsa ? `<div class="fila-dato"><span>Pagado de tu bolsa (no sale de caja)</span><span class="num" style="color:var(--naranja)">${fmt(d.bolsa)}</span></div>` : ''}
+        </div>
+        ${corteHtml}
+      </div>
+    </section>`;
+}
+
+function resultadoDif(dif) {
+  if (Math.abs(dif) < 0.01) return '<div class="resultado ok"><span>La caja cuadra</span><span class="num">$0.00</span></div>';
+  if (dif > 0) return `<div class="resultado sobra"><span>Sobra dinero</span><span class="num">+${fmt(dif)}</span></div>`;
+  return `<div class="resultado falta"><span>Falta dinero</span><span class="num">−${fmt(-dif)}</span></div>`;
+}
+
+function filaMov(m) {
+  if (m.tipo === 'reembolso') {
+    return `<button class="mov gasto" data-accion="editar-mov" data-id="${esc(m.id)}">
+      <span class="franja" style="background:var(--naranja)"></span>
+      <span class="info"><b><span class="pill anticipo">Reembolso</span>Reembolso al encargado</b><small>${esc([m.nota, m.pago, m.hora].filter(Boolean).join(' · '))}</small></span>
+      <span class="monto num" style="color:var(--naranja)">−${fmt(m.monto)}</span>
+    </button>`;
+  }
+  const esIng = m.tipo === 'ingreso';
+  const titulo = esIng ? (m.vehiculo ? m.vehiculo + ' · ' + m.motivo : m.motivo) : m.motivo;
+  const pills = [];
+  if (esIng && m.ingresoTipo === 'Anticipo') pills.push('<span class="pill anticipo">Anticipo</span>');
+  if (esIng && m.ingresoTipo === 'Liquidación') pills.push('<span class="pill anticipo">Liquidación</span>');
+  if (!esIng && m.clase === 'inversion') pills.push('<span class="pill inv">Inversión</span>');
+  if (!esIng && m.pago === 'Mi bolsa') pills.push('<span class="pill anticipo">Mi bolsa</span>');
+  if (m.ticket) pills.push('<span class="pill ticket">Ticket</span>');
+  const sub = esIng
+    ? [m.ingresoTipo, m.cliente, m.pago, m.hora].filter(Boolean)
+    : [m.categoria, m.proveedor, m.pago, m.hora].filter(Boolean);
+  return `<button class="mov ${esIng ? 'ingreso' : 'gasto'} ${m.clase === 'inversion' ? 'inversion' : ''}" data-accion="editar-mov" data-id="${esc(m.id)}">
+    <span class="franja"></span>
+    <span class="info"><b>${pills.join('')}${esc(titulo)}</b><small>${esc(sub.join(' · '))}</small></span>
+    <span class="monto num">${esIng ? '+' : '−'}${fmt(m.monto)}</span>
+  </button>`;
+}
+
+function vistaSemana() {
+  const r = resumenSemana(S.semanaFin);
+  const esEstaSemana = S.semanaFin === viernesDe(hoyISO());
+  const esViernes = deISO(hoyISO()).getDay() === 5 && esEstaSemana;
+  const cats = Object.entries(r.porCategoria).sort((a, b) => b[1].monto - a[1].monto);
+  const max = cats.length ? cats[0][1].monto : 1;
+  const barras = cats.length ? cats.map(([k, v]) => `
+    <div class="barra-cat ${v.clase === 'inversion' ? 'inversion' : ''}">
+      <div class="linea"><span>${esc(k)}</span><b class="num">${fmt(v.monto)}</b></div>
+      <div class="pista"><div class="relleno" style="width:${Math.max(3, v.monto / max * 100).toFixed(1)}%"></div></div>
+    </div>`).join('') : '<p class="ayuda">No hay gastos registrados esta semana.</p>';
+
+  const dias = r.dias.map(d => {
+    let est;
+    if (d.corte) {
+      const dif = redondear(d.corte.contado - d.corte.esperado);
+      est = Math.abs(dif) < 0.01 ? '<span class="estado-corte si">Cuadró</span>' : `<span class="estado-corte dif">${dif > 0 ? 'Sobró ' : 'Faltó '}${fmt(Math.abs(dif))}</span>`;
+    } else est = d.n ? '<span class="estado-corte no">Sin corte</span>' : '<span class="estado-corte no">—</span>';
+    return `<button class="dia" data-accion="ver-dia" data-fecha="${d.fecha}">
+      <span><b>${esc(fechaCorta(d.fecha))}</b><small>${d.n} movimiento${d.n === 1 ? '' : 's'}</small></span>
+      <span class="num" style="text-align:right;font-size:12.5px"><span class="pos">+${fmt(d.ing)}</span><br><span class="neg">−${fmt(d.gas)}</span></span>
+      ${est}
+    </button>`;
+  }).join('');
+
+  const pendientes = r.dias.filter(d => d.n && !d.corte && d.fecha <= hoyISO()).length;
+
+  return `
+    ${avisoSinDb()}
+    <section class="tarjeta tarjeta-cuerpo">
+      <div class="nav-fecha">
+        <button class="btn-icono" data-accion="sem-ant" aria-label="Semana anterior">${ICON.izq}</button>
+        <div class="centro">
+          <b>Sáb ${deISO(r.ini).getDate()} ${MES_C[deISO(r.ini).getMonth()]} – Vie ${deISO(r.fin).getDate()} ${MES_C[deISO(r.fin).getMonth()]}</b>
+          <small>${esEstaSemana ? 'Semana actual · corte el viernes' : '<button class="chip-hoy" data-accion="sem-hoy">Ir a esta semana</button>'}</small>
+        </div>
+        <button class="btn-icono" data-accion="sem-sig" aria-label="Semana siguiente">${ICON.der}</button>
+      </div>
+    </section>
+
+    ${esViernes ? '<div class="aviso-viernes"><b>Hoy es viernes: toca corte semanal.</b> Cierra el corte del día y genera el PDF para tu jefe.</div>' : ''}
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Resumen para el jefe</h2></div>
+      <div class="tarjeta-cuerpo">
+        <div class="resumen-tabla">
+          <div class="fila-dato"><span>Saldo neto al iniciar la semana</span><span class="num">${fmtSigno(r.saldoInicial.total)}</span></div>
+          <div class="fila-dato"><span>+ Dinero recibido del jefe</span><span class="num pos">${fmt(r.totalFondos)}</span></div>
+          <div class="fila-dato"><span>+ Ingresos del taller</span><span class="num pos">${fmt(r.totalIng)}</span></div>
+          <div class="fila-dato sub"><span>Anticipos</span><span class="num">${fmt(r.anticipos)}</span></div>
+          <div class="fila-dato sub"><span>Pagos y liquidaciones</span><span class="num">${fmt(r.otrosIng)}</span></div>
+          <div class="fila-dato"><span>− Gastos de operación</span><span class="num neg">${fmt(r.gastoOp)}</span></div>
+          <div class="fila-dato"><span>− Inversión (herramienta y equipo)</span><span class="num neg">${fmt(r.gastoInv)}</span></div>
+          <div class="fila-dato total"><span>Saldo neto al cierre del viernes</span><span class="num">${fmtSigno(r.saldoFinal.total)}</span></div>
+          <div class="fila-dato sub"><span>En efectivo</span><span class="num">${fmtSigno(r.saldoFinal.efectivo)}</span></div>
+          <div class="fila-dato sub"><span>En banco / transferencias</span><span class="num">${fmtSigno(r.saldoFinal.banco)}</span></div>
+          <div class="fila-dato sub"><span>Menos: por reembolsarte</span><span class="num" style="color:var(--naranja)">−${fmt(r.saldoFinal.pendiente)}</span></div>
+        </div>
+      </div>
+    </section>
+
+    ${(r.totalBolsa || r.totalReemb || r.saldoFinal.pendiente) ? `
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Pagado de tu bolsa</h2></div>
+      <div class="tarjeta-cuerpo resumen-tabla">
+        <div class="fila-dato"><span>Te debían al iniciar la semana</span><span class="num">${fmt(r.saldoInicial.pendiente)}</span></div>
+        <div class="fila-dato"><span>+ Gastos que pagaste tú</span><span class="num">${fmt(r.totalBolsa)}</span></div>
+        <div class="fila-dato"><span>− Ya se te reembolsó</span><span class="num">${fmt(r.totalReemb)}</span></div>
+        <div class="fila-dato total"><span>Pendiente de reembolsarte</span><span class="num" style="color:var(--naranja)">${fmt(r.saldoFinal.pendiente)}</span></div>
+      </div>
+    </section>` : ''}
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Gastos por categoría</h2><span class="eyebrow">${fmt(r.totalGas)}</span></div>
+      <div class="tarjeta-cuerpo"><div class="barras">${barras}</div></div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Cortes diarios</h2>${pendientes ? `<span class="estado-corte dif">${pendientes} sin corte</span>` : ''}</div>
+      <div class="dias">${dias}</div>
+    </section>
+
+    <button class="btn primario btn-pdf" data-accion="pdf">${ICON.pdf} Generar reporte PDF para el jefe</button>
+    <p class="ayuda" style="text-align:center">Incluye resumen, cada ingreso y gasto con su motivo, cortes diarios y espacio para firmas.</p>`;
+}
+
+function vistaFondo() {
+  const ac = acumulado('9999-12-31');
+  const lista = S.fondos.slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const dis = puedeEscribir() ? '' : 'disabled';
+  const filas = lista.length ? lista.map(f => `
+    <button class="mov ingreso" data-accion="editar-fondo" data-id="${esc(f.id)}">
+      <span class="franja" style="background:var(--naranja)"></span>
+      <span class="info"><b>${esc(f.nota || 'Capital entregado por el jefe')}</b><small>${esc(fechaLarga(f.fecha))} · ${esc(f.pago)}</small></span>
+      <span class="monto num" style="color:var(--naranja)">${fmt(f.monto)}</span>
+    </button>`).join('')
+    : '<div class="vacio"><b>Aún no registras dinero del jefe</b><span>Cuando te entregue el fondo (por ejemplo $5,000), regístralo aquí. Es el punto de partida de todas las cuentas.</span></div>';
+
+  return `
+    ${avisoSinDb()}
+    <h1 class="titulo-seccion">Fondo <span>del jefe</span></h1>
+
+    <section class="kpis">
+      <div class="tarjeta kpi"><span class="eyebrow">Capital recibido</span><b class="num">${fmt(ac.capital)}</b></div>
+      <div class="tarjeta kpi gas"><span class="eyebrow">Invertido</span><b class="num">${fmt(ac.inv)}</b></div>
+      <div class="tarjeta kpi caja"><span class="eyebrow">Saldo actual</span><b class="num">${fmtSigno(ac.saldo.total)}</b></div>
+    </section>
+
+    <button class="btn-grande" style="background:linear-gradient(180deg,#B8701F,#7F4C12);border-color:var(--naranja)" data-accion="nuevo-fondo" ${dis}>${ICON.mas} Registrar dinero del jefe</button>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Entregas de capital</h2></div>
+      <div class="lista">${filas}</div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Acumulado desde el inicio</h2></div>
+      <div class="tarjeta-cuerpo resumen-tabla">
+        <div class="fila-dato"><span>Capital recibido</span><span class="num">${fmt(ac.capital)}</span></div>
+        <div class="fila-dato"><span>+ Ingresos del taller</span><span class="num pos">${fmt(ac.ing)}</span></div>
+        <div class="fila-dato"><span>− Gastos de operación</span><span class="num neg">${fmt(ac.op)}</span></div>
+        <div class="fila-dato"><span>− Inversión</span><span class="num neg">${fmt(ac.inv)}</span></div>
+        <div class="fila-dato total"><span>Saldo neto actual</span><span class="num">${fmtSigno(ac.saldo.total)}</span></div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Inversión vs. gasto de operación</h2></div>
+      <div class="tarjeta-cuerpo">
+        <p class="ayuda" style="font-size:13.5px;color:var(--texto-2)">Cada gasto se marca como uno u otro. Así tu jefe ve qué parte de su dinero se quedó en el taller y qué parte se usó para trabajar.</p>
+        <div class="concepto">
+          <div class="op">
+            <h4>Gasto de operación</h4>
+            <p>Se consume o se va con el carro. Se recupera al cobrarle al cliente.</p>
+            <ul><li>Balatas para el Versa</li><li>Aceite, grasa, afloja todo</li><li>Rectificar cabeza</li><li>Luz, agua, comida</li></ul>
+          </div>
+          <div class="inv">
+            <h4>Inversión</h4>
+            <p>Se queda en el taller y sirve para muchos trabajos.</p>
+            <ul><li>Juego de dados, torquímetro</li><li>Scanner, gato, compresor</li><li>Repisas, iluminación</li><li>Refacciones para tener en stock</li></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Datos del reporte</h2></div>
+      <div class="tarjeta-cuerpo">
+        <div class="campo">
+          <label for="cfgEncargado">Nombre del encargado (aparece en el PDF)</label>
+          <input class="input" id="cfgEncargado" value="${esc(S.config.encargado || '')}" placeholder="Tu nombre" ${dis}>
+        </div>
+        <div class="campo">
+          <label for="cfgJefe">Nombre del jefe (recibe el reporte)</label>
+          <input class="input" id="cfgJefe" value="${esc(S.config.jefe || '')}" placeholder="Nombre del dueño" ${dis}>
+        </div>
+        <button class="btn btn-ancho" data-accion="guardar-config" ${dis}>Guardar datos</button>
+      </div>
+    </section>`;
+}
+
+/* ================= Formularios (hoja inferior) ================= */
+let hojaActual = null;
+function abrirHoja(html, alMontar) {
+  $('#capaHoja').innerHTML = `<div class="velo" data-accion="cerrar-hoja"></div>
+    <div class="hoja" role="dialog" aria-modal="true"><div class="asa"></div><div class="hoja-in">${html}</div></div>`;
+  hojaActual = $('#capaHoja .hoja');
+  if (alMontar) alMontar(hojaActual);
+  const primero = hojaActual.querySelector('input.monto');
+  if (primero && !primero.value) setTimeout(() => primero.focus(), 60);
+}
+function cerrarHoja() { $('#capaHoja').innerHTML = ''; hojaActual = null; }
+
+function seg(nombre, opciones, actual) {
+  return `<div class="segmento" role="radiogroup">${opciones.map((o, i) => `
+    <label><input type="radio" name="${nombre}" value="${esc(o)}" ${o === actual || (!actual && i === 0) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+}
+const valSeg = (h, nombre) => { const el = h.querySelector(`input[name="${nombre}"]:checked`); return el ? el.value : ''; };
+
+function formIngreso(m) {
+  m = m || {};
+  const editar = !!m.id;
+  abrirHoja(`
+    <div class="hoja-cab"><h3>${editar ? 'Editar ingreso' : 'Nuevo ingreso'}</h3><button class="btn-icono" data-accion="cerrar-hoja" aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="campo"><span class="etq">Tipo de ingreso</span>${seg('ingresoTipo', TIPOS_INGRESO, m.ingresoTipo)}</div>
+    <div class="campo"><label for="fMonto">Cantidad recibida</label><input class="input monto num" id="fMonto" inputmode="decimal" placeholder="$0.00" value="${m.monto != null ? m.monto : ''}"></div>
+    <div class="campo"><label for="fVehiculo">Auto <em>(marca, modelo y año)</em></label><input class="input" id="fVehiculo" placeholder="Ej. Nissan Versa 2018" value="${esc(m.vehiculo || '')}"></div>
+    <div class="dos">
+      <div class="campo"><label for="fPlacas">Placas <em>(opcional)</em></label><input class="input" id="fPlacas" placeholder="ABC-123" value="${esc(m.placas || '')}"></div>
+      <div class="campo"><label for="fCliente">Cliente <em>(opcional)</em></label><input class="input" id="fCliente" placeholder="Nombre" value="${esc(m.cliente || '')}"></div>
+    </div>
+    <div class="campo"><label for="fMotivo">Trabajo realizado / motivo</label><textarea class="input" id="fMotivo" placeholder="Ej. Cambio de balatas delanteras y rectificado de discos">${esc(m.motivo || '')}</textarea></div>
+    <div class="campo"><span class="etq">Forma de pago</span>${seg('pago', PAGOS, m.pago)}</div>
+    <div class="campo"><label for="fFecha">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(m.fecha || S.fecha)}"></div>
+    <p class="error" id="fError" hidden></p>
+    <div class="hoja-pie">
+      ${editar ? '<button class="btn peligro" data-accion="borrar-mov">Eliminar</button>' : ''}
+      <button class="btn primario" data-accion="guardar-ingreso">${editar ? 'Guardar cambios' : 'Registrar ingreso'}</button>
+    </div>`, h => { h.dataset.id = m.id || ''; h.dataset.creado = m.creado || ''; h.dataset.hora = m.hora || ''; });
+}
+
+function opcionesCategoria(clase, actual) {
+  return CATEGORIAS[clase].map(c => `<option ${c === actual ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+function formGasto(m) {
+  m = m || {};
+  const editar = !!m.id;
+  const clase = m.clase || 'operacion';
+  abrirHoja(`
+    <div class="hoja-cab"><h3>${editar ? 'Editar gasto' : 'Nuevo gasto'}</h3><button class="btn-icono" data-accion="cerrar-hoja" aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="campo"><span class="etq">¿Qué tipo de gasto es?</span>${seg('clase', ['Operación', 'Inversión'], clase === 'inversion' ? 'Inversión' : 'Operación')}
+      <p class="ayuda" id="ayudaClase"></p></div>
+    <div class="campo"><label for="fCategoria">Categoría</label><select class="input" id="fCategoria">${opcionesCategoria(clase, m.categoria)}</select></div>
+    <div class="campo"><label for="fMonto">Cantidad gastada</label><input class="input monto num" id="fMonto" inputmode="decimal" placeholder="$0.00" value="${m.monto != null ? m.monto : ''}"></div>
+    <div class="campo"><label for="fMotivo">Motivo del gasto</label><textarea class="input" id="fMotivo" placeholder="Ej. Balatas delanteras para el Versa de don Luis">${esc(m.motivo || '')}</textarea></div>
+    <div class="dos">
+      <div class="campo"><label for="fVehiculo">Para qué auto <em>(opcional)</em></label><input class="input" id="fVehiculo" placeholder="Ej. Versa 2018" value="${esc(m.vehiculo || '')}"></div>
+      <div class="campo"><label for="fProveedor">Dónde se compró <em>(opcional)</em></label><input class="input" id="fProveedor" placeholder="Ej. Refaccionaria Ruiz" value="${esc(m.proveedor || '')}"></div>
+    </div>
+    <div class="campo"><span class="etq">¿Con qué se pagó?</span>${seg('pago', PAGOS_GASTO, m.pago)}
+      <p class="ayuda" id="ayudaPago" hidden>Lo pagaste con tu dinero: no sale de la caja y queda como deuda del taller contigo hasta que registres el reembolso.</p></div>
+    <div class="campo"><label for="fFecha">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(m.fecha || S.fecha)}"></div>
+    <div class="campo"><span class="etq">Foto del ticket <em>(recomendado)</em></span>
+      <div class="foto-ticket">
+        ${m.ticket ? `<img src="/_blob/${esc(m.ticket)}" alt="Ticket guardado" id="fTicketPrev">` : '<img alt="" id="fTicketPrev" hidden>'}
+        ${S.assets ? '<input type="file" id="fTicket" accept="image/*">' : '<span class="ayuda">Las fotos solo se pueden subir con permiso de edición.</span>'}
+      </div>
+    </div>
+    <p class="error" id="fError" hidden></p>
+    <div class="hoja-pie">
+      ${editar ? '<button class="btn peligro" data-accion="borrar-mov">Eliminar</button>' : ''}
+      <button class="btn primario" data-accion="guardar-gasto">${editar ? 'Guardar cambios' : 'Registrar gasto'}</button>
+    </div>`, h => {
+      h.dataset.id = m.id || ''; h.dataset.creado = m.creado || ''; h.dataset.hora = m.hora || ''; h.dataset.ticket = m.ticket || '';
+      const ayuda = () => {
+        const inv = valSeg(h, 'clase') === 'Inversión';
+        $('#ayudaClase', h).textContent = inv
+          ? 'Inversión: algo que se queda en el taller y sirve para muchos trabajos (herramienta, equipo, mejoras).'
+          : 'Operación: se consume o se va con un carro (refacciones, aceite, servicios, comida).';
+      };
+      ayuda();
+      const ayudaPago = () => { $('#ayudaPago', h).hidden = valSeg(h, 'pago') !== 'Mi bolsa'; };
+      ayudaPago();
+      h.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener('change', ayudaPago));
+      h.querySelectorAll('input[name="clase"]').forEach(r => r.addEventListener('change', () => {
+        const c = valSeg(h, 'clase') === 'Inversión' ? 'inversion' : 'operacion';
+        $('#fCategoria', h).innerHTML = opcionesCategoria(c);
+        ayuda();
+      }));
+      const ft = $('#fTicket', h);
+      if (ft) ft.addEventListener('change', () => {
+        const f = ft.files && ft.files[0];
+        const prev = $('#fTicketPrev', h);
+        if (f) { prev.src = URL.createObjectURL(f); prev.hidden = false; }
+      });
+    });
+}
+
+function formFondo(f) {
+  f = f || {};
+  const editar = !!f.id;
+  abrirHoja(`
+    <div class="hoja-cab"><h3>${editar ? 'Editar entrega' : 'Dinero del jefe'}</h3><button class="btn-icono" data-accion="cerrar-hoja" aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="campo"><label for="fMonto">Cantidad entregada</label><input class="input monto num" id="fMonto" inputmode="decimal" placeholder="$0.00" value="${f.monto != null ? f.monto : ''}"></div>
+    <div class="campo"><span class="etq">¿Cómo te lo entregó?</span>${seg('pago', ['Efectivo', 'Transferencia'], f.pago)}</div>
+    <div class="campo"><label for="fFecha">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(f.fecha || hoyISO())}"></div>
+    <div class="campo"><label for="fNota">Para qué es <em>(opcional)</em></label><input class="input" id="fNota" placeholder="Ej. Fondo inicial para operar el taller" value="${esc(f.nota || '')}"></div>
+    <p class="error" id="fError" hidden></p>
+    <div class="hoja-pie">
+      ${editar ? '<button class="btn peligro" data-accion="borrar-fondo">Eliminar</button>' : ''}
+      <button class="btn primario" data-accion="guardar-fondo">${editar ? 'Guardar cambios' : 'Registrar entrega'}</button>
+    </div>`, h => { h.dataset.id = f.id || ''; h.dataset.creado = f.creado || ''; });
+}
+
+function formReembolso(m) {
+  m = m || {};
+  const editar = !!m.id;
+  const pendiente = saldoHasta('9999-12-31').pendiente + (editar ? m.monto : 0);
+  abrirHoja(`
+    <div class="hoja-cab"><h3>${editar ? 'Editar reembolso' : 'Reembolso para ti'}</h3><button class="btn-icono" data-accion="cerrar-hoja" aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <p class="ayuda" style="font-size:13.5px;color:var(--texto-2)">Registra aquí cuando tomes dinero del taller para recuperar lo que pagaste de tu bolsa. No cuenta como gasto nuevo: el gasto ya se registró. Pendiente: <b class="num" style="color:var(--naranja)">${fmt(pendiente)}</b></p>
+    <div class="campo"><label for="fMonto">Cantidad que te regresas</label><input class="input monto num" id="fMonto" inputmode="decimal" placeholder="$0.00" value="${editar ? m.monto : (pendiente > 0 ? pendiente : '')}"></div>
+    <div class="campo"><span class="etq">¿De dónde sale?</span>${seg('pago', ['Efectivo', 'Transferencia'], m.pago)}</div>
+    <div class="campo"><label for="fFecha">Fecha</label><input class="input" type="date" id="fFecha" value="${esc(m.fecha || S.fecha)}"></div>
+    <div class="campo"><label for="fNota">Nota <em>(opcional)</em></label><input class="input" id="fNota" placeholder="Ej. Reembolso bobina Terrain" value="${esc(m.nota || '')}"></div>
+    <p class="error" id="fError" hidden></p>
+    <div class="hoja-pie">
+      ${editar ? '<button class="btn peligro" data-accion="borrar-mov">Eliminar</button>' : ''}
+      <button class="btn primario" data-accion="guardar-reembolso">${editar ? 'Guardar cambios' : 'Registrar reembolso'}</button>
+    </div>`, h => { h.dataset.id = m.id || ''; h.dataset.creado = m.creado || ''; h.dataset.hora = m.hora || ''; h.dataset.max = String(pendiente); });
+}
+
+async function guardarReembolso(boton) {
+  const h = hojaActual;
+  const monto = leerMonto($('#fMonto', h).value);
+  if (!(monto > 0)) return mostrarError('Escribe la cantidad (mayor a $0).');
+  if (monto > Number(h.dataset.max) + 0.009) return mostrarError('Es más de lo que te debe el taller (' + fmt(Number(h.dataset.max)) + ').');
+  const datos = {
+    tipo: 'reembolso', monto, fecha: $('#fFecha', h).value || S.fecha,
+    hora: h.dataset.hora || horaAhora(), pago: valSeg(h, 'pago') || 'Efectivo',
+    motivo: 'Reembolso al encargado', nota: $('#fNota', h).value.trim(),
+    creado: Number(h.dataset.creado) || Date.now(), editado: Date.now()
+  };
+  boton.disabled = true; boton.textContent = 'Guardando…';
+  try {
+    const col = S.db.collection('movs');
+    const ref = h.dataset.id ? col.doc(h.dataset.id) : col.doc();
+    await conReintento(() => ref.set(datos));
+    cerrarHoja(); toast('Reembolso registrado'); render();
+  } catch (e) { boton.disabled = false; boton.textContent = 'Intentar de nuevo'; mostrarError(errorDb(e)); }
+}
+
+function mostrarError(msg) { const e = $('#fError', hojaActual); e.textContent = msg; e.hidden = false; }
+
+/* ================= Guardado ================= */
+async function conReintento(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (e && e.code === 'unavailable') { await new Promise(r => setTimeout(r, 600 + Math.random() * 600)); return await fn(); }
+    throw e;
+  }
+}
+function errorDb(e) {
+  if (e && e.code === 'invalid_argument') { S.soloLectura = true; render(); return 'No tienes permiso para guardar en esta página.'; }
+  if (e && e.code === 'quota_exceeded') return 'Se llenó el espacio de registros. Avísale a quien te armó la app.';
+  return 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.';
+}
+
+async function comprimirImagen(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const max = 1400;
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.72));
+  } catch (_) { return file; }
+  finally { URL.revokeObjectURL(url); }
+}
+
+async function guardarMov(tipo, boton) {
+  const h = hojaActual;
+  const monto = leerMonto($('#fMonto', h).value);
+  const motivo = $('#fMotivo', h).value.trim();
+  const fecha = $('#fFecha', h).value || S.fecha;
+  if (!(monto > 0)) return mostrarError('Escribe la cantidad (mayor a $0).');
+  if (!motivo) return mostrarError(tipo === 'ingreso' ? 'Escribe qué trabajo se le hizo al auto.' : 'Escribe el motivo del gasto.');
+  const datos = {
+    tipo, fecha, monto, motivo,
+    hora: h.dataset.hora || horaAhora(),
+    pago: valSeg(h, 'pago') || 'Efectivo',
+    vehiculo: $('#fVehiculo', h).value.trim(),
+    creado: Number(h.dataset.creado) || Date.now(),
+    editado: Date.now()
+  };
+  if (tipo === 'ingreso') {
+    datos.ingresoTipo = valSeg(h, 'ingresoTipo') || 'Pago completo';
+    datos.placas = $('#fPlacas', h).value.trim().toUpperCase();
+    datos.cliente = $('#fCliente', h).value.trim();
+    if (datos.ingresoTipo !== 'Otro ingreso' && !datos.vehiculo) return mostrarError('Escribe qué auto es (marca, modelo y año).');
+  } else {
+    datos.clase = valSeg(h, 'clase') === 'Inversión' ? 'inversion' : 'operacion';
+    datos.categoria = $('#fCategoria', h).value;
+    datos.proveedor = $('#fProveedor', h).value.trim();
+    datos.ticket = h.dataset.ticket || '';
+  }
+  boton.disabled = true; boton.textContent = 'Guardando…';
+  try {
+    const ft = $('#fTicket', h);
+    if (tipo === 'gasto' && ft && ft.files && ft.files[0] && S.assets) {
+      try {
+        const blob = await comprimirImagen(ft.files[0]);
+        const r = await S.assets.upload(blob, { type: blob.type && /^image\/(png|jpeg|gif|webp)$/.test(blob.type) ? blob.type : 'image/jpeg' });
+        datos.ticket = r.id;
+      } catch (e) { toast('No se pudo subir la foto del ticket; el gasto se guarda sin foto.', true); }
+    }
+    const col = S.db.collection('movs');
+    const ref = h.dataset.id ? col.doc(h.dataset.id) : col.doc();
+    await conReintento(() => ref.set(datos));
+    cerrarHoja();
+    if (fecha !== S.fecha && S.tab === 'hoy') { S.fecha = fecha; }
+    toast(tipo === 'ingreso' ? 'Ingreso registrado' : 'Gasto registrado');
+    render();
+  } catch (e) {
+    boton.disabled = false; boton.textContent = 'Intentar de nuevo';
+    mostrarError(errorDb(e));
+  }
+}
+
+async function guardarFondo(boton) {
+  const h = hojaActual;
+  const monto = leerMonto($('#fMonto', h).value);
+  if (!(monto > 0)) return mostrarError('Escribe la cantidad entregada (mayor a $0).');
+  const datos = {
+    monto, fecha: $('#fFecha', h).value || hoyISO(),
+    pago: valSeg(h, 'pago') || 'Efectivo',
+    nota: $('#fNota', h).value.trim(),
+    creado: Number(h.dataset.creado) || Date.now()
+  };
+  boton.disabled = true; boton.textContent = 'Guardando…';
+  try {
+    const col = S.db.collection('fondos');
+    const ref = h.dataset.id ? col.doc(h.dataset.id) : col.doc();
+    await conReintento(() => ref.set(datos));
+    cerrarHoja(); toast('Entrega de capital registrada');
+  } catch (e) { boton.disabled = false; boton.textContent = 'Intentar de nuevo'; mostrarError(errorDb(e)); }
+}
+
+let armado = null;
+async function borrar(coleccion, boton) {
+  const h = hojaActual;
+  if (armado !== boton) {
+    armado = boton; boton.classList.add('armado'); boton.textContent = '¿Seguro? Toca otra vez';
+    setTimeout(() => { if (armado === boton) { armado = null; boton.classList.remove('armado'); boton.textContent = 'Eliminar'; } }, 4000);
+    return;
+  }
+  armado = null; boton.disabled = true;
+  try {
+    await conReintento(() => S.db.collection(coleccion).doc(h.dataset.id).delete());
+    cerrarHoja(); toast('Registro eliminado');
+  } catch (e) { boton.disabled = false; mostrarError(errorDb(e)); }
+}
+
+async function cerrarCorte(boton) {
+  const contado = leerMonto($('#contado').value);
+  if (!(contado >= 0)) { toast('Escribe cuánto efectivo contaste en caja.', true); $('#contado').focus(); return; }
+  const d = resumenDia(S.fecha);
+  const datos = { fecha: S.fecha, contado, esperado: d.final.efectivo, diferencia: redondear(contado - d.final.efectivo), nota: $('#notaCorte').value.trim(), cerrado: Date.now() };
+  boton.disabled = true;
+  try { await conReintento(() => S.db.collection('cortes').doc(S.fecha).set(datos)); toast('Corte del día cerrado'); }
+  catch (e) { boton.disabled = false; toast(errorDb(e), true); }
+}
+async function reabrirCorte(boton) {
+  boton.disabled = true;
+  try { await conReintento(() => S.db.collection('cortes').doc(S.fecha).delete()); toast('Corte reabierto'); }
+  catch (e) { boton.disabled = false; toast(errorDb(e), true); }
+}
+async function guardarConfig(boton) {
+  const datos = { encargado: $('#cfgEncargado').value.trim(), jefe: $('#cfgJefe').value.trim() };
+  boton.disabled = true;
+  try { await conReintento(() => S.db.doc('config/taller').set(datos)); toast('Datos guardados'); }
+  catch (e) { toast(errorDb(e), true); }
+  boton.disabled = false;
+}
+
+/* ================= Reporte PDF (estilo de la plantilla oficial TDR) ================= */
+const imgCache = {};
+function cargarImg(src) {
+  if (!imgCache[src]) {
+    imgCache[src] = new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => { delete imgCache[src]; rej(new Error('No cargó ' + src)); };
+      i.src = src;
+    });
+  }
+  return imgCache[src];
+}
+async function fuentesMarca() {
+  try { await Promise.all(['italic 900 100px Saira', 'italic 800 40px Saira', 'italic 600 40px Saira'].map(f => document.fonts.load(f))); } catch (_) {}
+}
+const FUENTE = (peso, px) => `italic ${peso} ${px}px Saira, "Arial Black", Arial, sans-serif`;
+function semanaISO(s) {
+  const d = deISO(s);
+  d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+  const w1 = new Date(d.getFullYear(), 0, 4);
+  return 1 + Math.round(((d - w1) / 86400000 - 3 + (w1.getDay() + 6) % 7) / 7);
+}
+
+/* Banner superior: logo + tablet de la plantilla, con el título del documento en la letra de la marca */
+async function bannerPng(titulo, subtitulo) {
+  const W = 2048, H = 306;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const fondo = g.createLinearGradient(0, 0, W, H);
+  fondo.addColorStop(0, '#0b0b0d'); fondo.addColorStop(1, '#151518');
+  g.fillStyle = fondo; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,255,255,0.028)'; g.lineWidth = 2;
+  for (let x = 1000; x < W + H; x += 7) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x - H, H); g.stroke(); }
+  const izq = await cargarImg('pdf/banner-izq.jpg');
+  g.drawImage(izq, 0, 0, 1105, 306);
+  const fade = g.createLinearGradient(1035, 0, 1108, 0);
+  fade.addColorStop(0, 'rgba(15,15,17,0)'); fade.addColorStop(1, 'rgba(15,15,17,1)');
+  g.fillStyle = fade; g.fillRect(1035, 0, 75, H);
+
+  const derecha = 2000, ancho = derecha - 1135;
+  let px = 132; g.font = FUENTE(900, px);
+  while (g.measureText(titulo).width > ancho && px > 60) { px -= 4; g.font = FUENTE(900, px); }
+  g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  g.shadowColor = 'rgba(0,0,0,0.65)'; g.shadowBlur = 10; g.shadowOffsetY = 3;
+  g.fillStyle = '#FFFFFF'; g.fillText(titulo, derecha, 170);
+  g.shadowColor = 'transparent';
+  const wt = g.measureText(titulo).width;
+  g.fillStyle = '#E50921'; g.fillRect(derecha - wt, 192, wt, 11);
+  let sx = 44; g.font = FUENTE(600, sx);
+  while (g.measureText(subtitulo).width > wt && sx > 22) { sx -= 2; g.font = FUENTE(600, sx); }
+  g.fillStyle = '#FFFFFF'; g.fillText(subtitulo, derecha, 256);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
+/* Barra de sección de la plantilla (franja roja + carbono) con su título */
+const seccionCache = {};
+async function seccionPng(titulo) {
+  if (seccionCache[titulo]) return seccionCache[titulo];
+  const bar = await cargarImg('pdf/barra-seccion.png');
+  const k = 2, W = 975 * k, H = 36 * k;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(bar, 0, 0, W, H);
+  let px = 23 * k; g.font = FUENTE(800, px);
+  while (g.measureText(titulo).width > 800 * k && px > 14 * k) { px -= 2; g.font = FUENTE(800, px); }
+  g.fillStyle = '#FFFFFF'; g.textBaseline = 'middle';
+  g.fillText(titulo.toUpperCase(), 40 * k, H / 2 + k);
+  return (seccionCache[titulo] = c.toDataURL('image/jpeg', 0.9));
+}
+/* Las imágenes de la plantilla van como JPEG para que el PDF pese poco al mandarlo por WhatsApp */
+const jpegCache = {};
+async function imgJpeg(src) {
+  if (jpegCache[src]) return jpegCache[src];
+  const i = await cargarImg(src);
+  const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+  const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0);
+  return (jpegCache[src] = c.toDataURL('image/jpeg', 0.9));
+}
+
+async function generarPdf(boton) {
+  if (!window.jspdf || !window.jspdf.jsPDF) { toast('No cargó el generador de PDF. Revisa tu conexión y recarga.', true); return; }
+  if (!S.downloads) { toast('Este navegador no permite descargar archivos.', true); return; }
+  const original = boton.innerHTML;
+  boton.disabled = true; boton.textContent = 'Generando PDF…';
+  try {
+    const r = resumenSemana(S.semanaFin);
+    const ac = acumulado(S.semanaFin);
+    await fuentesMarca();
+    const [banner, taller, contacto, pie] = await Promise.all([
+      bannerPng('REPORTE SEMANAL', 'CONTROL ADMINISTRATIVO DEL TALLER'),
+      imgJpeg('pdf/taller.png'), imgJpeg('pdf/contacto.png'), imgJpeg('pdf/pie.png')
+    ]);
+
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, H = 297, M = 8, CW = W - 2 * M;
+    const NEGRO = [17, 17, 17], ROJO = [229, 9, 33], ETQ = [215, 217, 220], VAL = [229, 231, 233], ALT = [240, 241, 242], TINTA = [21, 21, 21], GTXT = [95, 99, 106], NARANJA = [176, 96, 10];
+    const PIE_H = CW * 73 / 1024;
+    const LIMITE = H - M - PIE_H - 3;
+    const fp = (n) => (n < 0 ? '-' : '') + fmt(Math.abs(n));   // la fuente del PDF no tiene el signo menos tipográfico
+    const anio = deISO(r.fin).getFullYear();
+    const dm = (s) => { const d = deISO(s); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1); };
+    const folio = 'RS-' + anio + '-' + pad(semanaISO(r.fin));
+    const periodo = dm(r.ini) + ' al ' + dm(r.fin) + '/' + anio;
+    const ahora = new Date();
+    const generado = pad(ahora.getDate()) + '/' + pad(ahora.getMonth() + 1) + '/' + ahora.getFullYear() + ' ' + horaAhora();
+
+    /* ---------- Encabezado (igual que la plantilla) ---------- */
+    let y = M;
+    const hBan = CW * 306 / 2048;
+    doc.addImage(banner, 'JPEG', M, y, CW, hBan, 'banner', 'FAST'); y += hBan;
+    const hFila = 16, anchoTaller = CW * 0.53;
+    doc.setFillColor(...NEGRO); doc.rect(M, y, anchoTaller, hFila, 'F');
+    const wImg = anchoTaller - 2, hImg = wImg * 82 / 535;
+    doc.addImage(taller, 'JPEG', M + 1, y + (hFila - hImg) / 2, wImg, hImg, 'taller', 'FAST');
+    const wb = (CW - anchoTaller) / 2;
+    const caja = (x, etq, val) => {
+      doc.setFillColor(...NEGRO); doc.rect(x, y, wb, 6.2, 'F');
+      doc.setFillColor(...VAL); doc.rect(x, y + 6.2, wb, hFila - 6.2, 'F');
+      doc.setDrawColor(150, 153, 158); doc.setLineWidth(0.2); doc.rect(x, y, wb, hFila, 'S');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+      doc.text('///  ' + etq, x + wb / 2, y + 4.3, { align: 'center' });
+      doc.setFontSize(10.5); doc.setTextColor(...TINTA);
+      doc.text(val, x + wb / 2, y + 12.3, { align: 'center' });
+    };
+    caja(M + anchoTaller, 'FOLIO', folio);
+    caja(M + anchoTaller + wb, 'PERIODO', periodo);
+    y += hFila;
+    const hCont = CW * 64 / 1024;
+    doc.addImage(contacto, 'JPEG', M, y, CW, hCont, 'contacto', 'FAST'); y += hCont + 2.5;
+
+    /* ---------- Ayudantes ---------- */
+    const hSec = CW * 36 / 975;
+    const seccion = async (t, minimo) => {
+      if (y + (minimo || 28) > LIMITE) { doc.addPage(); y = 13; }
+      doc.addImage(await seccionPng(t), 'JPEG', M, y, CW, hSec, 'sec-' + t, 'FAST');
+      y += hSec + 0.6;
+    };
+    const base = {
+      margin: { left: M, right: M, top: 13, bottom: H - LIMITE },
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 8.2, cellPadding: { top: 1.8, bottom: 1.8, left: 2, right: 2 }, textColor: TINTA, lineColor: [165, 168, 173], lineWidth: 0.15, valign: 'middle' },
+      headStyles: { fillColor: NEGRO, textColor: 255, fontStyle: 'bold', halign: 'center', fontSize: 7.8 },
+      bodyStyles: { fillColor: [255, 255, 255] },
+      alternateRowStyles: { fillColor: VAL }
+    };
+    const pieTotal = (etq, valor, columnas) => [[
+      { content: etq, colSpan: columnas - 1, styles: { halign: 'right', fillColor: NEGRO, textColor: 255, fontStyle: 'bold', fontSize: 9 } },
+      { content: valor, styles: { halign: 'right', fillColor: ROJO, textColor: 255, fontStyle: 'bold', fontSize: 9 } }
+    ]];
+    const siguiente = (extra) => { y = doc.lastAutoTable.finalY + (extra == null ? 3.5 : extra); };
+    // Tabla etiqueta | valor con el estilo de "RAZÓN SOCIAL:" y el bloque SUBTOTAL / TOTAL MXN de la plantilla
+    const kv = (filas, op) => {
+      op = op || {};
+      doc.autoTable({
+        ...base, startY: y, theme: 'plain',
+        margin: { ...base.margin, left: op.left != null ? op.left : M },
+        styles: { ...base.styles, fontSize: 8.6, lineColor: [255, 255, 255], lineWidth: 0.5 },
+        columnStyles: { 0: { fillColor: ETQ, fontStyle: 'bold', cellWidth: op.ancho || 128 }, 1: { fillColor: VAL, halign: 'right', fontStyle: 'bold' } },
+        body: filas.map(f => [f[0], f[1]]),
+        didParseCell: (c) => {
+          const tipo = filas[c.row.index] && filas[c.row.index][2];
+          if (tipo === 'sub') {
+            c.cell.styles.fontStyle = 'normal'; c.cell.styles.textColor = GTXT; c.cell.styles.fontSize = 8; c.cell.styles.fillColor = ALT;
+            if (c.column.index === 0) c.cell.styles.cellPadding = { top: 1.5, bottom: 1.5, left: 8, right: 2 };
+          } else if (tipo === 'nota') {
+            c.cell.styles.fontStyle = 'italic'; c.cell.styles.textColor = NARANJA; c.cell.styles.fontSize = 8; c.cell.styles.fillColor = [253, 243, 230];
+            if (c.column.index === 0) c.cell.styles.cellPadding = { top: 1.5, bottom: 1.5, left: 8, right: 2 };
+          } else if (tipo === 'total') {
+            c.cell.styles.fontStyle = 'bold'; c.cell.styles.fontSize = 10.5; c.cell.styles.textColor = [255, 255, 255];
+            c.cell.styles.fillColor = c.column.index === 0 ? NEGRO : ROJO;
+            c.cell.styles.cellPadding = { top: 2.6, bottom: 2.6, left: 2.5, right: 2.5 };
+          }
+        }
+      });
+      siguiente();
+    };
+
+    /* ---------- 1. Resumen ---------- */
+    await seccion('Resumen de la semana', 70);
+    const filasResumen = [
+      ['SALDO NETO AL INICIAR LA SEMANA', fp(r.saldoInicial.total)],
+      ['+ DINERO RECIBIDO DEL JEFE (CAPITAL)', fmt(r.totalFondos)],
+      ['+ INGRESOS DEL TALLER', fmt(r.totalIng)],
+      ['Anticipos', fmt(r.anticipos), 'sub'],
+      ['Pagos completos y liquidaciones', fmt(r.otrosIng), 'sub'],
+      ['- GASTOS DE OPERACIÓN', fmt(r.gastoOp)],
+      ['- INVERSIÓN (HERRAMIENTA, EQUIPO, MEJORAS)', fmt(r.gastoInv)]
+    ];
+    if (r.totalBolsa) filasResumen.push(['De estos gastos, el encargado pagó de su bolsa', fmt(r.totalBolsa), 'nota']);
+    filasResumen.push(['SALDO NETO AL CIERRE DEL VIERNES (MXN)', fp(r.saldoFinal.total), 'total']);
+    kv(filasResumen);
+
+    // Dónde está el dinero (bloque a la derecha, como SUBTOTAL / IVA / TOTAL)
+    if (y + 30 > LIMITE) { doc.addPage(); y = 13; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...TINTA);
+    doc.text('¿DÓNDE ESTÁ EL DINERO?', M, y + 4);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(...GTXT);
+    doc.text(doc.splitTextToSize('Saldo neto = efectivo en caja + banco - lo que el taller le debe al encargado por gastos que pagó de su bolsa.', CW * 0.4), M, y + 8.5);
+    kv([
+      ['EFECTIVO EN CAJA', fp(r.saldoFinal.efectivo)],
+      ['BANCO / TRANSFERENCIAS', fp(r.saldoFinal.banco)],
+      ['- POR REEMBOLSAR AL ENCARGADO', fmt(r.saldoFinal.pendiente)],
+      ['SALDO NETO (MXN)', fp(r.saldoFinal.total), 'total']
+    ], { left: M + CW * 0.46, ancho: CW * 0.54 - 40 });
+
+    /* ---------- 2. Acumulado ---------- */
+    await seccion('Uso del dinero del jefe (acumulado al ' + dm(r.fin) + '/' + anio + ')', 22);
+    doc.autoTable({
+      ...base, startY: y,
+      head: [['CAPITAL RECIBIDO', 'INGRESOS GENERADOS', 'GASTOS DE OPERACIÓN', 'INVERTIDO', 'POR REEMBOLSAR', 'SALDO NETO']],
+      body: [[fmt(ac.capital), fmt(ac.ing), fmt(ac.op), fmt(ac.inv), fmt(ac.saldo.pendiente), fp(ac.saldo.total)]],
+      styles: { ...base.styles, halign: 'center', fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { fillColor: VAL },
+      didParseCell: (c) => { if (c.section === 'body' && c.column.index === 5) { c.cell.styles.fillColor = ROJO; c.cell.styles.textColor = 255; } }
+    });
+    siguiente();
+
+    /* ---------- 3. Gastos por categoría ---------- */
+    const cats = Object.entries(r.porCategoria).sort((a, b) => b[1].monto - a[1].monto);
+    if (cats.length) {
+      await seccion('Gastos por categoría', 24);
+      doc.autoTable({
+        ...base, startY: y,
+        head: [['CATEGORÍA', 'TIPO', 'IMPORTE', '% DEL GASTO']],
+        body: cats.map(([k, v]) => [k, v.clase === 'inversion' ? 'Inversión' : 'Operación', fmt(v.monto), (r.totalGas ? v.monto / r.totalGas * 100 : 0).toFixed(1) + '%']),
+        foot: [[{ content: 'TOTAL GASTOS', colSpan: 2, styles: { halign: 'right', fillColor: NEGRO, textColor: 255, fontStyle: 'bold' } },
+          { content: fmt(r.totalGas), styles: { halign: 'right', fillColor: ROJO, textColor: 255, fontStyle: 'bold' } },
+          { content: '100%', styles: { halign: 'right', fillColor: NEGRO, textColor: 255, fontStyle: 'bold' } }]],
+        columnStyles: { 1: { halign: 'center', cellWidth: 30 }, 2: { halign: 'right', cellWidth: 32 }, 3: { halign: 'right', cellWidth: 28 } }
+      });
+      siguiente();
+    }
+
+    /* ---------- 4. Ingresos ---------- */
+    await seccion('Ingresos / trabajos cobrados', 26);
+    doc.autoTable({
+      ...base, startY: y,
+      head: [['FECHA', 'AUTO / CLIENTE', 'TRABAJO REALIZADO', 'TIPO', 'PAGO', 'IMPORTE']],
+      body: r.ingresos.length
+        ? r.ingresos.map(m => [fechaCorta(m.fecha), [m.vehiculo, m.placas].filter(Boolean).join(' · ') + (m.cliente ? '\n' + m.cliente : ''), m.motivo, m.ingresoTipo || '', m.pago, fmt(m.monto)])
+        : [[{ content: 'Sin ingresos registrados esta semana', colSpan: 6, styles: { halign: 'center', textColor: GTXT } }]],
+      foot: r.ingresos.length ? pieTotal('TOTAL INGRESOS', fmt(r.totalIng), 6) : undefined,
+      columnStyles: { 0: { cellWidth: 19 }, 1: { cellWidth: 38 }, 3: { cellWidth: 22, halign: 'center' }, 4: { cellWidth: 23, halign: 'center' }, 5: { halign: 'right', cellWidth: 26 } }
+    });
+    siguiente();
+
+    /* ---------- 5. Gastos ---------- */
+    await seccion('Gastos / en qué se usó el dinero', 26);
+    doc.autoTable({
+      ...base, startY: y,
+      head: [['FECHA', 'MOTIVO / AUTO / PROVEEDOR', 'CATEGORÍA', 'TIPO', 'PAGÓ', 'IMPORTE']],
+      body: r.gastos.length
+        ? r.gastos.map(m => {
+            const det = [m.vehiculo, m.proveedor].filter(Boolean).join(' · ');
+            return [fechaCorta(m.fecha), m.motivo + (det ? '\n' + det : '') + (m.ticket ? '\n(con foto de ticket)' : ''), m.categoria || '',
+              m.clase === 'inversion' ? 'Inversión' : 'Operación', m.pago === 'Mi bolsa' ? 'Encargado\n(su bolsa)' : m.pago, fmt(m.monto)];
+          })
+        : [[{ content: 'Sin gastos registrados esta semana', colSpan: 6, styles: { halign: 'center', textColor: GTXT } }]],
+      foot: r.gastos.length ? pieTotal('TOTAL GASTOS', fmt(r.totalGas), 6) : undefined,
+      columnStyles: { 0: { cellWidth: 19 }, 2: { cellWidth: 36 }, 3: { cellWidth: 20, halign: 'center' }, 4: { cellWidth: 23, halign: 'center' }, 5: { halign: 'right', cellWidth: 26 } },
+      didParseCell: (c) => {
+        if (c.section === 'body' && c.column.index === 4 && String(c.cell.raw).startsWith('Encargado')) { c.cell.styles.textColor = NARANJA; c.cell.styles.fontStyle = 'bold'; }
+      }
+    });
+    siguiente();
+
+    /* ---------- 6. Dinero del encargado ---------- */
+    if (r.totalBolsa || r.totalReemb || r.saldoInicial.pendiente || r.saldoFinal.pendiente) {
+      await seccion('Gastos pagados por el encargado (por reembolsar)', 34);
+      if (r.bolsa.length || r.reembolsos.length) {
+        const filas = r.bolsa.map(m => ({ fecha: m.fecha, c: [fechaCorta(m.fecha), m.motivo + (m.proveedor ? ' · ' + m.proveedor : ''), 'Pagó de su bolsa', '+' + fmt(m.monto)] }))
+          .concat(r.reembolsos.map(m => ({ fecha: m.fecha, c: [fechaCorta(m.fecha), 'Reembolso al encargado' + (m.nota ? ' · ' + m.nota : ''), 'Se le regresó (' + m.pago.toLowerCase() + ')', '-' + fmt(m.monto)] })))
+          .sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => x.c);
+        doc.autoTable({
+          ...base, startY: y,
+          head: [['FECHA', 'CONCEPTO', 'MOVIMIENTO', 'IMPORTE']],
+          body: filas,
+          columnStyles: { 0: { cellWidth: 19 }, 2: { cellWidth: 46, halign: 'center' }, 3: { halign: 'right', cellWidth: 30 } }
+        });
+        siguiente(1.5);
+      }
+      kv([
+        ['LE DEBÍA EL TALLER AL INICIAR LA SEMANA', fmt(r.saldoInicial.pendiente)],
+        ['+ PAGÓ DE SU BOLSA ESTA SEMANA', fmt(r.totalBolsa)],
+        ['- SE LE REEMBOLSÓ ESTA SEMANA', fmt(r.totalReemb)],
+        ['PENDIENTE DE REEMBOLSAR AL ENCARGADO', fmt(r.saldoFinal.pendiente), 'total']
+      ], { left: M + CW * 0.30, ancho: CW * 0.70 - 40 });
+    }
+
+    /* ---------- 7. Capital recibido ---------- */
+    if (r.fondos.length) {
+      await seccion('Dinero recibido del jefe esta semana', 22);
+      doc.autoTable({
+        ...base, startY: y,
+        head: [['FECHA', 'CONCEPTO', 'FORMA', 'IMPORTE']],
+        body: r.fondos.map(f => [fechaCorta(f.fecha), f.nota || 'Capital entregado', f.pago, fmt(f.monto)]),
+        foot: pieTotal('TOTAL RECIBIDO', fmt(r.totalFondos), 4),
+        columnStyles: { 0: { cellWidth: 19 }, 2: { cellWidth: 30, halign: 'center' }, 3: { halign: 'right', cellWidth: 30 } }
+      });
+      siguiente();
+    }
+
+    /* ---------- 8. Cortes diarios ---------- */
+    await seccion('Cortes de caja diarios', 66);   // la tabla de 7 días cabe completa en una página
+    doc.autoTable({
+      ...base, startY: y,
+      head: [['DÍA', 'INGRESOS', 'GASTOS', 'EFECTIVO ESPERADO', 'EFECTIVO CONTADO', 'DIFERENCIA']],
+      body: r.dias.map(d => {
+        const dif = d.corte ? redondear(d.corte.contado - d.corte.esperado) : null;
+        return [fechaCorta(d.fecha), fmt(d.ing), fmt(d.gas), d.corte ? fmt(d.corte.esperado) : fmt(d.esperado), d.corte ? fmt(d.corte.contado) : 'Sin corte',
+          dif == null ? '—' : Math.abs(dif) < 0.01 ? 'Cuadra' : (dif > 0 ? 'Sobra ' : 'Falta ') + fmt(Math.abs(dif))];
+      }),
+      columnStyles: { 0: { cellWidth: 24 }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'center', fontStyle: 'bold' } },
+      didParseCell: (c) => {
+        if (c.section === 'body' && c.column.index === 5) {
+          const t = String(c.cell.raw);
+          if (t.startsWith('Falta')) c.cell.styles.textColor = [190, 10, 30];
+          else if (t.startsWith('Sobra')) c.cell.styles.textColor = NARANJA;
+          else if (t === 'Cuadra') c.cell.styles.textColor = [20, 120, 60];
+        }
+      }
+    });
+    siguiente();
+    const notas = r.dias.filter(d => d.corte && d.corte.nota);
+    if (notas.length) {
+      await seccion('Notas de los cortes', 18);
+      doc.autoTable({ ...base, startY: y, head: [['DÍA', 'NOTA']], body: notas.map(d => [fechaCorta(d.fecha), d.corte.nota]), columnStyles: { 0: { cellWidth: 24 } } });
+      siguiente();
+    }
+
+    /* ---------- 9. Notas del reporte (como "Condiciones") ---------- */
+    const puntos = [
+      'Saldo neto = efectivo en caja + banco - pendiente de reembolsar al encargado.',
+      'Gasto de operación: se consume en los trabajos y se recupera al cobrar. Inversión: herramienta, equipo o mejoras que se quedan en el taller.',
+      'Los gastos que el encargado pagó con su dinero cuentan como gasto del taller y quedan como deuda con él hasta su reembolso.',
+      'Las diferencias de caja se registran en el corte diario de cada día.'
+    ];
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2);
+    const lineas = puntos.map(p => doc.splitTextToSize(p, CW - 9));
+    const altoNotas = lineas.reduce((a, l) => a + l.length * 3.6 + 0.8, 0) + 3;
+    await seccion('Notas del reporte', altoNotas + hSec + 2);
+    doc.setFillColor(...VAL); doc.rect(M, y - 0.6, CW, altoNotas, 'F');
+    let yn = y + 2.8;
+    lineas.forEach(l => {
+      doc.setFillColor(...ROJO); doc.rect(M + 2.2, yn - 2.1, 1.5, 1.5, 'F');
+      doc.setTextColor(...TINTA); doc.text(l, M + 6, yn);
+      yn += l.length * 3.6 + 0.8;
+    });
+    y += altoNotas + 3;
+
+    /* ---------- 10. Firmas ---------- */
+    await seccion('Firmas de conformidad', 34);
+    y += 16;
+    doc.setDrawColor(60, 63, 68); doc.setLineWidth(0.35);
+    const anchoF = (CW - 24) / 2;
+    doc.line(M + 4, y, M + 4 + anchoF, y); doc.line(W - M - 4 - anchoF, y, W - M - 4, y);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.6); doc.setTextColor(...TINTA);
+    doc.text('ENTREGA: ' + (S.config.encargado || 'ENCARGADO DEL TALLER').toUpperCase(), M + 4 + anchoF / 2, y + 4.5, { align: 'center' });
+    doc.text('RECIBE: ' + (S.config.jefe || 'DUEÑO DEL TALLER').toUpperCase(), W - M - 4 - anchoF / 2, y + 4.5, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GTXT);
+    doc.text('Encargado del taller', M + 4 + anchoF / 2, y + 8.3, { align: 'center' });
+    doc.text('Dueño del taller', W - M - 4 - anchoF / 2, y + 8.3, { align: 'center' });
+
+    /* ---------- Pie de página y encabezado de continuación ---------- */
+    const paginas = doc.getNumberOfPages();
+    for (let i = 1; i <= paginas; i++) {
+      doc.setPage(i);
+      doc.addImage(pie, 'JPEG', M, H - M - PIE_H, CW, PIE_H, 'pie', 'FAST');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...GTXT);
+      doc.text('Folio ' + folio + '  ·  Generado el ' + generado, M, H - 3.2);
+      doc.text('Página ' + i + ' de ' + paginas, W - M, H - 3.2, { align: 'right' });
+      if (i > 1) {
+        doc.setFillColor(...NEGRO); doc.rect(M, 4, CW, 6, 'F');
+        doc.setFillColor(...ROJO); doc.rect(M, 4, 1.6, 6, 'F');
+        doc.setFont('helvetica', 'bolditalic'); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+        doc.text('REPORTE SEMANAL  ///  ' + folio, M + 4, 8.2);
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(200, 203, 208);
+        doc.text('Periodo ' + periodo, W - M - 3, 8.2, { align: 'right' });
+      }
+    }
+
+    const blob = doc.output('blob');
+    const nombre = 'Reporte TDR ' + r.ini + ' al ' + r.fin + '.pdf';
+    try {
+      await S.downloads.save({ filename: nombre, data: blob });
+      toast('Reporte listo. Ya puedes mandarlo a tu jefe.');
+    } catch (e) {
+      if (e && e.code === 'declined') toast('Descarga cancelada.', true);
+      else if (e && e.code === 'rate_limited') toast('Ya hay una descarga abierta. Espera un momento.', true);
+      else if (e && e.code === 'host_unavailable') toast('No se pudo guardar el archivo en este celular.', true);
+      else toast('No se pudo descargar el PDF en esta vista.', true);
+    }
+  } catch (e) {
+    console.error(e);
+    toast('Hubo un error al armar el PDF.', true);
+  } finally {
+    boton.disabled = false; boton.innerHTML = original;
+  }
+}
+
+/* ================= Toast ================= */
+let toastTimer = null;
+function toast(msg, malo) {
+  const capa = $('#capaToast');
+  capa.innerHTML = `<div class="toast ${malo ? 'malo' : ''}" role="status"></div>`;
+  capa.firstChild.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { capa.innerHTML = ''; }, 3200);
+}
+
+/* ================= Eventos ================= */
+document.addEventListener('click', (ev) => {
+  const navBtn = ev.target.closest('.nav button');
+  if (navBtn) { S.tab = navBtn.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const el = ev.target.closest('[data-accion]');
+  if (!el) return;
+  const a = el.dataset.accion;
+  switch (a) {
+    case 'dia-ant': S.fecha = sumarDias(S.fecha, -1); render(); break;
+    case 'dia-sig': S.fecha = sumarDias(S.fecha, 1); render(); break;
+    case 'ir-hoy': S.fecha = hoyISO(); render(); break;
+    case 'sem-ant': S.semanaFin = sumarDias(S.semanaFin, -7); render(); break;
+    case 'sem-sig': S.semanaFin = sumarDias(S.semanaFin, 7); render(); break;
+    case 'sem-hoy': S.semanaFin = viernesDe(hoyISO()); render(); break;
+    case 'ver-dia': S.fecha = el.dataset.fecha; S.tab = 'hoy'; render(); window.scrollTo(0, 0); break;
+    case 'nuevo-ingreso': formIngreso(); break;
+    case 'nuevo-gasto': formGasto(); break;
+    case 'nuevo-fondo': formFondo(); break;
+    case 'nuevo-reembolso': formReembolso(); break;
+    case 'guardar-reembolso': guardarReembolso(el); break;
+    case 'editar-mov': {
+      const m = S.movs.find(x => x.id === el.dataset.id);
+      if (!m) break;
+      if (!puedeEscribir()) { toast('Solo lectura: no puedes editar registros.', true); break; }
+      (m.tipo === 'ingreso' ? formIngreso : m.tipo === 'reembolso' ? formReembolso : formGasto)(m); break;
+    }
+    case 'editar-fondo': {
+      const f = S.fondos.find(x => x.id === el.dataset.id);
+      if (f && puedeEscribir()) formFondo(f); break;
+    }
+    case 'cerrar-hoja': cerrarHoja(); break;
+    case 'guardar-ingreso': guardarMov('ingreso', el); break;
+    case 'guardar-gasto': guardarMov('gasto', el); break;
+    case 'guardar-fondo': guardarFondo(el); break;
+    case 'borrar-mov': borrar('movs', el); break;
+    case 'borrar-fondo': borrar('fondos', el); break;
+    case 'cerrar-corte': cerrarCorte(el); break;
+    case 'reabrir-corte': reabrirCorte(el); break;
+    case 'guardar-config': guardarConfig(el); break;
+    case 'pdf': generarPdf(el); break;
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hojaActual) cerrarHoja(); });
+
+/* ================= Conexión a la base de datos ================= */
+function estadoRed(txt, alerta) { const e = $('#estadoRed'); e.textContent = txt; e.classList.toggle('alerta', !!alerta); }
+
+function normalizarMov(d) {
+  const x = d.data() || {};
+  const tipo = x.tipo === 'ingreso' || x.tipo === 'reembolso' ? x.tipo : 'gasto';
+  const validos = tipo === 'gasto' ? PAGOS_GASTO : PAGOS;
+  return { ...x, id: d.id, monto: Number(x.monto) || 0, fecha: String(x.fecha || ''), tipo, pago: validos.includes(x.pago) ? x.pago : 'Efectivo' };
+}
+
+async function iniciar() {
+  render();
+  if (window.TDR_esperarSesion) await window.TDR_esperarSesion;
+  const claude = window.claude;
+  if (!claude || typeof claude.use !== 'function') { S.sinDb = true; estadoRed('Sin conexión', true); render(); return; }
+  const [db, assets, downloads] = await Promise.all([
+    claude.use('db').catch(() => null),
+    claude.use('assets').catch(() => null),
+    claude.use('downloads').catch(() => null)
+  ]);
+  S.assets = assets; S.downloads = downloads;
+  if (!db) { S.sinDb = true; estadoRed('Sin conexión', true); render(); return; }
+  S.db = db;
+  render();
+
+  let confirmados = 0;
+  const timer = setTimeout(() => estadoRed('Sin señal: datos sin confirmar', true), 10000);
+  const confirmar = (snap) => {
+    if (!snap.metadata.fromCache) { confirmados++; if (confirmados >= 3) { clearTimeout(timer); estadoRed('Guardado en línea'); } }
+  };
+  const fallo = (e) => {
+    clearTimeout(timer);
+    if (e && e.code === 'revoked') { S.db = null; S.sinDb = true; render(); }
+    estadoRed('Se perdió la conexión. Recarga la página.', true);
+  };
+
+  db.collection('movs').onSnapshot(snap => {
+    S.movs = snap.docs.map(normalizarMov).filter(m => m.fecha);
+    S.cargado.movs = true; confirmar(snap); refrescar();
+  }, fallo);
+  db.collection('fondos').onSnapshot(snap => {
+    S.fondos = snap.docs.map(d => { const x = d.data() || {}; return { ...x, id: d.id, monto: Number(x.monto) || 0, fecha: String(x.fecha || ''), pago: x.pago === 'Transferencia' ? 'Transferencia' : 'Efectivo' }; }).filter(f => f.fecha);
+    S.cargado.fondos = true; confirmar(snap); refrescar();
+  }, fallo);
+  db.collection('cortes').onSnapshot(snap => {
+    const c = {};
+    snap.docs.forEach(d => { const x = d.data() || {}; c[d.id] = { ...x, contado: Number(x.contado) || 0, esperado: Number(x.esperado) || 0 }; });
+    S.cortes = c; S.cargado.cortes = true; confirmar(snap); refrescar();
+  }, fallo);
+  db.doc('config/taller').onSnapshot(snap => {
+    S.config = snap.exists ? (snap.data() || {}) : {};
+    if (S.tab === 'fondo' && !document.activeElement?.id?.startsWith('cfg')) refrescar();
+  }, () => {});
+}
+
+/* Re-render sin perder lo que el usuario está escribiendo en el corte */
+function refrescar() {
+  const act = document.activeElement;
+  const enCorte = act && (act.id === 'contado' || act.id === 'notaCorte' || (act.id || '').startsWith('cfg'));
+  if (enCorte) return;
+  const contado = $('#contado') ? $('#contado').value : null;
+  const nota = $('#notaCorte') ? $('#notaCorte').value : null;
+  render();
+  if (contado && $('#contado')) $('#contado').value = contado;
+  if (nota && $('#notaCorte')) $('#notaCorte').value = nota;
+}
+
+iniciar();
+})();
+</script>
+</body>
+</html>
