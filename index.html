@@ -322,7 +322,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
     <img src="emblema-tdr-claro.svg" alt="Taller Dueñas Racing">
     <div class="marca">
       <b>Control <span>Diario</span></b>
-      <small>Taller Dueñas Racing</small>
+      <small id="nombreSucursal">Taller Dueñas Racing</small>
     </div>
     <div class="estado-red" id="estadoRed">Cargando…</div>
   </div>
@@ -799,6 +799,10 @@ function vistaFondo() {
       <div class="tarjeta-cab"><h2>Datos del reporte</h2></div>
       <div class="tarjeta-cuerpo">
         <div class="campo">
+          <label for="cfgSucursal">Sucursal (aparece en la app y en el PDF)</label>
+          <input class="input" id="cfgSucursal" value="${esc(S.config.sucursal || '')}" placeholder="Ej. Matriz, Sucursal 2" ${dis}>
+        </div>
+        <div class="campo">
           <label for="cfgEncargado">Nombre del encargado (aparece en el PDF)</label>
           <input class="input" id="cfgEncargado" value="${esc(S.config.encargado || '')}" placeholder="Tu nombre" ${dis}>
         </div>
@@ -808,7 +812,61 @@ function vistaFondo() {
         </div>
         <button class="btn btn-ancho" data-accion="guardar-config" ${dis}>Guardar datos</button>
       </div>
+    </section>
+    ${vistaAccesos()}`;
+}
+
+/* Personas con acceso: solo lo ve el administrador. Cada cuenta lleva su propio historial. */
+function vistaAccesos() {
+  const A = window.TDR_accesos;
+  if (!A || !A.esAdmin) return '';
+  if (S.accesos === undefined) { S.accesos = null; cargarAccesos(); }
+  const lista = S.accesos;
+  const filas = lista === null ? '<div class="vacio"><span>Cargando…</span></div>'
+    : lista.map(p => `
+      <div class="fila-dato" style="align-items:center;gap:10px">
+        <span style="min-width:0;overflow-wrap:anywhere"><b style="color:var(--texto)">${esc(p.nota || (p.es_admin ? 'Tú' : 'Sin nombre'))}</b><br><small style="color:var(--hint)">${esc(p.email)}</small></span>
+        ${p.es_admin ? '<span class="pill" style="flex:none">Administrador</span>'
+          : `<button class="btn" style="flex:none;padding:8px 12px;font-size:13px" data-accion="quitar-acceso" data-email="${esc(p.email)}">Quitar</button>`}
+      </div>`).join('');
+  return `
+    <section class="tarjeta">
+      <div class="tarjeta-cab"><h2>Personas con acceso</h2></div>
+      <div class="tarjeta-cuerpo">
+        <p class="ayuda" style="font-size:13.5px;color:var(--texto-2)">Cada persona que agregues tiene <b>su propio historial</b> (por ejemplo, otra sucursal): sus gastos, ingresos, cortes y fondo son solo de su cuenta. No ve los tuyos y tú no ves los suyos.</p>
+        <div class="resumen-tabla">${filas}</div>
+        <div class="campo" style="margin-top:12px">
+          <label for="accNombre">Nombre o sucursal</label>
+          <input class="input" id="accNombre" placeholder="Ej. Mi hermano · Sucursal 2">
+        </div>
+        <div class="campo">
+          <label for="accCorreo">Correo con el que va a crear su cuenta</label>
+          <input class="input" id="accCorreo" type="email" inputmode="email" autocomplete="off" placeholder="correo@ejemplo.com">
+        </div>
+        <button class="btn btn-ancho" data-accion="agregar-acceso">Dar acceso</button>
+        <p class="ayuda" style="font-size:12.5px;color:var(--hint);margin-top:8px">Después pásale la liga de la app: entra, toca "Crear mi cuenta (primera vez)" con ese mismo correo, y la instala igual que tú.</p>
+      </div>
     </section>`;
+}
+async function cargarAccesos() {
+  try { S.accesos = await window.TDR_accesos.listar(); }
+  catch (e) { S.accesos = []; toast('No se pudo cargar la lista de accesos.', true); }
+  if (S.tab === 'fondo') refrescar();
+}
+async function agregarAcceso(boton) {
+  const correo = $('#accCorreo').value.trim().toLowerCase();
+  const nombre = $('#accNombre').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { toast('Escribe un correo válido.', true); return; }
+  boton.disabled = true;
+  try { await window.TDR_accesos.agregar(correo, nombre); toast('Acceso dado a ' + correo); S.accesos = undefined; render(); }
+  catch (e) { boton.disabled = false; toast(e.message, true); }
+}
+let quitarArmado = null;
+async function quitarAcceso(boton) {
+  if (quitarArmado !== boton) { quitarArmado = boton; boton.textContent = '¿Seguro?'; return; }
+  quitarArmado = null; boton.disabled = true;
+  try { await window.TDR_accesos.quitar(boton.dataset.email); toast('Acceso quitado'); S.accesos = undefined; render(); }
+  catch (e) { boton.disabled = false; toast(e.message, true); }
 }
 
 /* ================= Formularios (hoja inferior) ================= */
@@ -1090,7 +1148,7 @@ async function reabrirCorte(boton) {
   catch (e) { boton.disabled = false; toast(errorDb(e), true); }
 }
 async function guardarConfig(boton) {
-  const datos = { encargado: $('#cfgEncargado').value.trim(), jefe: $('#cfgJefe').value.trim() };
+  const datos = { sucursal: $('#cfgSucursal').value.trim(), encargado: $('#cfgEncargado').value.trim(), jefe: $('#cfgJefe').value.trim() };
   boton.disabled = true;
   try { await conReintento(() => S.db.doc('config/taller').set(datos)); toast('Datos guardados'); }
   catch (e) { toast(errorDb(e), true); }
@@ -1187,7 +1245,7 @@ async function generarPdf(boton) {
     const ac = acumulado(S.semanaFin);
     await fuentesMarca();
     const [banner, taller, contacto, pie] = await Promise.all([
-      bannerPng('REPORTE SEMANAL', 'CONTROL ADMINISTRATIVO DEL TALLER'),
+      bannerPng('REPORTE SEMANAL', S.config.sucursal ? 'CONTROL ADMINISTRATIVO  ·  ' + S.config.sucursal.toUpperCase() : 'CONTROL ADMINISTRATIVO DEL TALLER'),
       imgJpeg('pdf/taller.png'), imgJpeg('pdf/contacto.png'), imgJpeg('pdf/pie.png')
     ]);
 
@@ -1547,6 +1605,8 @@ document.addEventListener('click', (ev) => {
     case 'cerrar-corte': cerrarCorte(el); break;
     case 'reabrir-corte': reabrirCorte(el); break;
     case 'guardar-config': guardarConfig(el); break;
+    case 'agregar-acceso': agregarAcceso(el); break;
+    case 'quitar-acceso': quitarAcceso(el); break;
     case 'pdf': generarPdf(el); break;
   }
 });
@@ -1603,6 +1663,7 @@ async function iniciar() {
   }, fallo);
   db.doc('config/taller').onSnapshot(snap => {
     S.config = snap.exists ? (snap.data() || {}) : {};
+    $('#nombreSucursal').textContent = S.config.sucursal ? 'TDR · ' + S.config.sucursal : 'Taller Dueñas Racing';
     if (S.tab === 'fondo' && !document.activeElement?.id?.startsWith('cfg')) refrescar();
   }, () => {});
 }

@@ -1,6 +1,6 @@
 /* Service worker de Control Diario TDR: guarda la app para que abra rápido y se pueda instalar.
    Los datos NO se guardan aquí: siempre van y vienen de la nube (Supabase). */
-const VERSION = 'tdr-v1';
+const VERSION = 'tdr-v2';
 const BASE = ['./', 'index.html', 'tdr-nube.js', 'manifest.webmanifest', 'emblema-tdr-claro.svg',
   'icono-192.png', 'icono-512.png', 'pdf/banner-izq.jpg', 'pdf/barra-seccion.png', 'pdf/taller.png', 'pdf/contacto.png', 'pdf/pie.png'];
 

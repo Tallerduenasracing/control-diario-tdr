@@ -67,7 +67,7 @@
       id,
       async set(datos) {
         const limpio = JSON.parse(JSON.stringify(datos));
-        const { error } = await sb.from('docs').upsert({ coleccion: col, id, data: limpio, actualizado: new Date().toISOString() });
+        const { error } = await sb.from('docs').upsert({ dueno: miId, coleccion: col, id, data: limpio, actualizado: new Date().toISOString() }, { onConflict: 'dueno,coleccion,id' });
         if (error) throw errorCodigo(error);
         (cache[col] = cache[col] || new Map()).set(id, limpio); avisar(col);
       },
@@ -98,7 +98,7 @@
     async upload(blob, opts) {
       const tipo = (opts && opts.type) || blob.type || 'image/jpeg';
       const ext = tipo.split('/')[1] || 'jpg';
-      const ruta = new Date().toISOString().slice(0, 7) + '/' + nuevoId() + '.' + ext;
+      const ruta = miId + '/' + new Date().toISOString().slice(0, 7) + '/' + nuevoId() + '.' + ext;
       const { error } = await sb.storage.from('tickets').upload(ruta, blob, { contentType: tipo, upsert: false });
       if (error) throw errorCodigo(error);
       return { id: ruta };
@@ -196,11 +196,33 @@
     };
   }
 
+  /* ---------- Accesos (solo el administrador) ---------- */
+  let miId = null, miCorreo = '', soyAdmin = false;
+  window.TDR_accesos = {
+    get esAdmin() { return soyAdmin; },
+    get correo() { return miCorreo; },
+    async listar() {
+      const { data, error } = await sb.from('permitidos').select('email,es_admin,nota,agregado').order('agregado');
+      if (error) throw errorCodigo(error);
+      return data;
+    },
+    async agregar(email, nota) {
+      const { error } = await sb.from('permitidos').insert({ email: String(email).trim().toLowerCase(), nota: nota || '' });
+      if (error) throw new Error(/duplicate/i.test(error.message) ? 'Ese correo ya tiene acceso.' : 'No se pudo agregar el correo.');
+    },
+    async quitar(email) {
+      const { error } = await sb.from('permitidos').delete().eq('email', email);
+      if (error) throw new Error('No se pudo quitar el acceso.');
+    }
+  };
+
   let arrancada = false;
   async function conSesion(sesion) {
-    const { data } = await sb.from('permitidos').select('email').limit(1);
+    miId = sesion.user.id; miCorreo = (sesion.user.email || '').toLowerCase();
+    const { data } = await sb.from('permitidos').select('email,es_admin').eq('email', miCorreo).limit(1);
+    soyAdmin = !!(data && data[0] && data[0].es_admin);
     if (!data || !data.length) {
-      pantallaLogin('La cuenta ' + sesion.user.email + ' no tiene permiso para ver el taller.');
+      pantallaLogin('Tu cuenta (' + String(sesion.user.email).replace(/[<>&"]/g, '') + ') todavía no tiene acceso. Pídele al encargado principal que agregue tu correo en <b>Fondo del jefe → Personas con acceso</b> y vuelve a entrar.');
       await sb.auth.signOut();
       return;
     }
