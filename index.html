@@ -394,8 +394,9 @@ const aISO = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.
 const deISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const hoyISO = () => aISO(new Date());
 const sumarDias = (s, n) => { const d = deISO(s); d.setDate(d.getDate() + n); return aISO(d); };
-/* La semana del taller corre de sábado a viernes; el corte es el viernes. */
-const viernesDe = (s) => { const d = deISO(s); return sumarDias(s, (5 - d.getDay() + 7) % 7); };
+/* La semana del taller corre de lunes a domingo. */
+const finSemanaDe = (s) => { const d = deISO(s); return sumarDias(s, (7 - d.getDay()) % 7); };
+const lunesDe = (s) => sumarDias(finSemanaDe(s), -6);
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -418,22 +419,37 @@ const ICON = {
 const S = {
   tab: 'hoy',
   fecha: hoyISO(),
-  semanaFin: viernesDe(hoyISO()),
-  movs: [], fondos: [], cortes: {}, config: {},
-  cargado: { movs: false, fondos: false, cortes: false },
+  semanaFin: finSemanaDe(hoyISO()),
+  movs: [], fondos: [], periodos: [], cortes: {}, config: {},
+  cargado: { movs: false, fondos: false, cortes: false, periodos: false },
   db: null, assets: null, downloads: null,
   sinDb: false, soloLectura: false
 };
 
 /* ================= Cálculos ================= */
+/* Periodos: cada uno empieza un lunes y reinicia las cuentas. No borra nada: solo marca desde cuándo se suma. */
+const periodoDe = (fecha) => S.periodos.filter(p => p.inicio <= fecha).pop() || null;
+function apertura(p) {
+  // Con cuánto abre el periodo: lo que se quedó en caja y lo que el taller sigue debiendo al encargado.
+  if (!p) return { efectivo: 0, banco: 0, pendiente: 0, total: 0 };
+  const c = saldoHasta(sumarDias(p.inicio, -1));
+  const efectivo = p.sobrante === 'caja' ? c.efectivo : 0, banco = p.sobrante === 'caja' ? c.banco : 0;
+  const pendiente = p.deuda === 'pagada' ? 0 : c.pendiente;
+  return { efectivo, banco, pendiente, total: redondear(efectivo + banco - pendiente) };
+}
+function saldoAntes(fecha) {
+  const p = S.periodos.find(x => x.inicio === fecha);
+  return p ? apertura(p) : saldoHasta(sumarDias(fecha, -1));
+}
 function saldoHasta(fecha) {
   // Dinero al final de `fecha` (incluida): efectivo en caja, banco, y lo que el taller le debe al encargado.
   // total = saldo neto del taller = efectivo + banco − pendiente de reembolsar.
-  let ef = 0, bk = 0, pend = 0;
+  const per = periodoDe(fecha), desde = per ? per.inicio : '', ap = apertura(per);
+  let ef = ap.efectivo, bk = ap.banco, pend = ap.pendiente;
   const suma = (pago, n) => { if (pago === 'Efectivo') ef += n; else bk += n; };
-  for (const f of S.fondos) if (f.fecha <= fecha) suma(f.pago, f.monto);
+  for (const f of S.fondos) if (f.fecha >= desde && f.fecha <= fecha) suma(f.pago, f.monto);
   for (const m of S.movs) {
-    if (m.fecha > fecha) continue;
+    if (m.fecha < desde || m.fecha > fecha) continue;
     if (m.tipo === 'ingreso') suma(m.pago, m.monto);
     else if (m.tipo === 'reembolso') { suma(m.pago, -m.monto); pend -= m.monto; }
     else if (m.pago === 'Mi bolsa') pend += m.monto;
@@ -455,7 +471,7 @@ function resumenDia(fecha) {
   }
   const fondosDia = S.fondos.filter(f => f.fecha === fecha);
   const fondoEf = fondosDia.filter(f => f.pago === 'Efectivo').reduce((a, f) => a + f.monto, 0);
-  const inicial = saldoHasta(sumarDias(fecha, -1));
+  const inicial = saldoAntes(fecha);
   const final = saldoHasta(fecha);
   return { ms, ing: redondear(ing), gas: redondear(gas), ingEf: redondear(ingEf), gasEf: redondear(gasEf), bolsa: redondear(bolsa), reembEf: redondear(reembEf), fondoEf: redondear(fondoEf), inicial, final };
 }
@@ -464,7 +480,7 @@ function resumenSemana(fin) {
   const ms = movsDe(ini, fin);
   const r = {
     ini, fin, ms,
-    saldoInicial: saldoHasta(sumarDias(ini, -1)),
+    saldoInicial: saldoAntes(ini),
     saldoFinal: saldoHasta(fin),
     fondos: S.fondos.filter(f => f.fecha >= ini && f.fecha <= fin).sort((a, b) => a.fecha.localeCompare(b.fecha)),
     ingresos: ms.filter(m => m.tipo === 'ingreso'),
@@ -501,13 +517,14 @@ function resumenSemana(fin) {
   return r;
 }
 function acumulado(hasta) {
-  const fondos = S.fondos.filter(f => f.fecha <= hasta);
-  const ms = S.movs.filter(m => m.fecha <= hasta);
+  const per = periodoDe(hasta), desde = per ? per.inicio : '';
+  const fondos = S.fondos.filter(f => f.fecha >= desde && f.fecha <= hasta);
+  const ms = S.movs.filter(m => m.fecha >= desde && m.fecha <= hasta);
   const capital = fondos.reduce((a, f) => a + f.monto, 0);
   const ing = ms.filter(m => m.tipo === 'ingreso').reduce((a, m) => a + m.monto, 0);
   const op = ms.filter(m => m.tipo === 'gasto' && m.clase !== 'inversion').reduce((a, m) => a + m.monto, 0);
   const inv = ms.filter(m => m.tipo === 'gasto' && m.clase === 'inversion').reduce((a, m) => a + m.monto, 0);
-  return { capital: redondear(capital), ing: redondear(ing), op: redondear(op), inv: redondear(inv), saldo: saldoHasta(hasta) };
+  return { capital: redondear(capital), ing: redondear(ing), op: redondear(op), inv: redondear(inv), saldo: saldoHasta(hasta), apertura: apertura(per), desde };
 }
 
 /* ================= Render ================= */
@@ -652,8 +669,8 @@ function filaMov(m) {
 
 function vistaSemana() {
   const r = resumenSemana(S.semanaFin);
-  const esEstaSemana = S.semanaFin === viernesDe(hoyISO());
-  const esViernes = deISO(hoyISO()).getDay() === 5 && esEstaSemana;
+  const esEstaSemana = S.semanaFin === finSemanaDe(hoyISO());
+  const esCierre = [6, 0].includes(deISO(hoyISO()).getDay()) && esEstaSemana;
   const cats = Object.entries(r.porCategoria).sort((a, b) => b[1].monto - a[1].monto);
   const max = cats.length ? cats[0][1].monto : 1;
   const barras = cats.length ? cats.map(([k, v]) => `
@@ -683,14 +700,14 @@ function vistaSemana() {
       <div class="nav-fecha">
         <button class="btn-icono" data-accion="sem-ant" aria-label="Semana anterior">${ICON.izq}</button>
         <div class="centro">
-          <b>Sáb ${deISO(r.ini).getDate()} ${MES_C[deISO(r.ini).getMonth()]} – Vie ${deISO(r.fin).getDate()} ${MES_C[deISO(r.fin).getMonth()]}</b>
-          <small>${esEstaSemana ? 'Semana actual · corte el viernes' : '<button class="chip-hoy" data-accion="sem-hoy">Ir a esta semana</button>'}</small>
+          <b>Lun ${deISO(r.ini).getDate()} ${MES_C[deISO(r.ini).getMonth()]} – Dom ${deISO(r.fin).getDate()} ${MES_C[deISO(r.fin).getMonth()]}</b>
+          <small>${esEstaSemana ? 'Semana actual · lunes a domingo' : '<button class="chip-hoy" data-accion="sem-hoy">Ir a esta semana</button>'}</small>
         </div>
         <button class="btn-icono" data-accion="sem-sig" aria-label="Semana siguiente">${ICON.der}</button>
       </div>
     </section>
 
-    ${esViernes ? '<div class="aviso-viernes"><b>Hoy es viernes: toca corte semanal.</b> Cierra el corte del día y genera el PDF para tu jefe.</div>' : ''}
+    ${esCierre ? '<div class="aviso-viernes"><b>Termina la semana: toca corte semanal.</b> Cierra el corte del día y genera el PDF para tu jefe.</div>' : ''}
 
     <section class="tarjeta">
       <div class="tarjeta-cab"><h2>Resumen para el jefe</h2></div>
@@ -703,7 +720,7 @@ function vistaSemana() {
           <div class="fila-dato sub"><span>Pagos y liquidaciones</span><span class="num">${fmt(r.otrosIng)}</span></div>
           <div class="fila-dato"><span>− Gastos de operación</span><span class="num neg">${fmt(r.gastoOp)}</span></div>
           <div class="fila-dato"><span>− Inversión (herramienta y equipo)</span><span class="num neg">${fmt(r.gastoInv)}</span></div>
-          <div class="fila-dato total"><span>Saldo neto al cierre del viernes</span><span class="num">${fmtSigno(r.saldoFinal.total)}</span></div>
+          <div class="fila-dato total"><span>Saldo neto al cierre de la semana</span><span class="num">${fmtSigno(r.saldoFinal.total)}</span></div>
           <div class="fila-dato sub"><span>En efectivo</span><span class="num">${fmtSigno(r.saldoFinal.efectivo)}</span></div>
           <div class="fila-dato sub"><span>En banco / transferencias</span><span class="num">${fmtSigno(r.saldoFinal.banco)}</span></div>
           <div class="fila-dato sub"><span>Menos: por reembolsarte</span><span class="num" style="color:var(--naranja)">−${fmt(r.saldoFinal.pendiente)}</span></div>
@@ -736,9 +753,58 @@ function vistaSemana() {
     <p class="ayuda" style="text-align:center">Incluye resumen, cada ingreso y gasto con su motivo, cortes diarios y espacio para firmas.</p>`;
 }
 
+function tarjetaPeriodo(ac, dis) {
+  const lunes = lunesDe(hoyISO());
+  const yaInicio = ac.desde === lunes;
+  const listo = S.cargado.movs && S.cargado.fondos && S.cargado.periodos;
+  return `<section class="tarjeta"><div class="tarjeta-cuerpo">
+      <p style="margin:0 0 10px"><b>${ac.desde ? 'Periodo desde el ' + esc(fechaLarga(ac.desde)) : 'Todavía no has iniciado periodos'}</b></p>
+      ${yaInicio
+        ? `<button class="btn" data-accion="deshacer-periodo" data-id="${esc(ac.desde)}" ${dis}>Deshacer inicio de periodo</button>`
+        : `<button class="btn primario" data-accion="nuevo-periodo" ${listo ? dis : 'disabled'}>Iniciar periodo nuevo</button>`}
+      <p class="ayuda" style="margin:10px 0 0">${yaInicio ? 'Las cuentas de esta semana ya empezaron de nuevo.' : 'Pone las cuentas en $0 desde el lunes de esta semana.'} Lo anterior no se borra: consúltalo en Corte semanal con las flechas.</p>
+    </div></section>`;
+}
+function formPeriodo() {
+  const lunes = lunesDe(hoyISO()), c = saldoAntes(lunes);
+  abrirHoja(`
+    <div class="hoja-cab"><h3>Iniciar periodo nuevo</h3><button class="btn-icono" data-accion="cerrar-hoja" aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <p>Empieza el <b>${esc(fechaLarga(lunes))}</b>. Lo registrado desde ese día cuenta en el periodo nuevo.</p>
+    <div class="resumen-tabla">
+      <div class="fila-dato"><span>Quedó en efectivo</span><span class="num">${fmtSigno(c.efectivo)}</span></div>
+      <div class="fila-dato"><span>Quedó en banco</span><span class="num">${fmtSigno(c.banco)}</span></div>
+      ${c.pendiente ? `<div class="fila-dato"><span>El taller te debe</span><span class="num" style="color:var(--naranja)">${fmt(c.pendiente)}</span></div>` : ''}
+    </div>
+    <div class="campo"><span class="etq">¿Qué pasa con el dinero que quedó?</span>${seg('sobrante', ['Empezar en $0', 'Se queda en caja'])}</div>
+    ${c.pendiente ? `<div class="campo"><span class="etq">¿Ya te pagaron los ${fmt(c.pendiente)} que pusiste de tu bolsa?</span>${seg('deuda', ['No, me los deben', 'Sí, ya me pagaron'])}</div>` : ''}
+    <p class="error" id="fError" hidden></p>
+    <div class="hoja-pie"><button class="btn primario" data-accion="guardar-periodo" data-inicio="${lunes}">Iniciar periodo</button></div>`);
+}
+let periodoArmado = null;
+function confirmarToque(boton, texto) {
+  if (periodoArmado === boton) { periodoArmado = null; return true; }
+  const antes = boton.textContent; periodoArmado = boton; boton.textContent = texto;
+  setTimeout(() => { if (periodoArmado === boton) { periodoArmado = null; boton.textContent = antes; } }, 4000);
+  return false;
+}
+async function guardarPeriodo(boton) {
+  if (!confirmarToque(boton, '¿Seguro? Toca otra vez')) return;
+  const h = hojaActual, inicio = boton.dataset.inicio;
+  const datos = { inicio, sobrante: valSeg(h, 'sobrante') === 'Se queda en caja' ? 'caja' : 'cero', deuda: valSeg(h, 'deuda') === 'Sí, ya me pagaron' ? 'pagada' : 'pendiente', creado: Date.now() };
+  boton.disabled = true; boton.textContent = 'Guardando…';
+  try { await conReintento(() => S.db.collection('periodos').doc(inicio).set(datos)); cerrarHoja(); toast('Periodo nuevo iniciado'); }
+  catch (e) { boton.disabled = false; boton.textContent = 'Intentar de nuevo'; mostrarError(errorDb(e)); }
+}
+async function deshacerPeriodo(boton) {
+  if (!confirmarToque(boton, '¿Seguro? Toca otra vez')) return;
+  boton.disabled = true;
+  try { await conReintento(() => S.db.collection('periodos').doc(boton.dataset.id).delete()); toast('Se deshizo el inicio de periodo'); }
+  catch (e) { boton.disabled = false; toast(errorDb(e), true); }
+}
+
 function vistaFondo() {
   const ac = acumulado('9999-12-31');
-  const lista = S.fondos.slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const lista = S.fondos.filter(f => f.fecha >= ac.desde).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const dis = puedeEscribir() ? '' : 'disabled';
   const filas = lista.length ? lista.map(f => `
     <button class="mov ingreso" data-accion="editar-fondo" data-id="${esc(f.id)}">
@@ -751,6 +817,7 @@ function vistaFondo() {
   return `
     ${avisoSinDb()}
     <h1 class="titulo-seccion">Fondo <span>del jefe</span></h1>
+    ${tarjetaPeriodo(ac, dis)}
 
     <section class="kpis">
       <div class="tarjeta kpi"><span class="eyebrow">Capital recibido</span><b class="num">${fmt(ac.capital)}</b></div>
@@ -766,8 +833,9 @@ function vistaFondo() {
     </section>
 
     <section class="tarjeta">
-      <div class="tarjeta-cab"><h2>Acumulado desde el inicio</h2></div>
+      <div class="tarjeta-cab"><h2>${ac.desde ? 'Acumulado de este periodo' : 'Acumulado desde el inicio'}</h2></div>
       <div class="tarjeta-cuerpo resumen-tabla">
+        ${ac.apertura.total ? `<div class="fila-dato"><span>Viene del periodo anterior</span><span class="num">${fmtSigno(ac.apertura.total)}</span></div>` : ''}
         <div class="fila-dato"><span>Capital recibido</span><span class="num">${fmt(ac.capital)}</span></div>
         <div class="fila-dato"><span>+ Ingresos del taller</span><span class="num pos">${fmt(ac.ing)}</span></div>
         <div class="fila-dato"><span>− Gastos de operación</span><span class="num neg">${fmt(ac.op)}</span></div>
@@ -1345,7 +1413,7 @@ async function generarPdf(boton) {
       ['- INVERSIÓN (HERRAMIENTA, EQUIPO, MEJORAS)', fmt(r.gastoInv)]
     ];
     if (r.totalBolsa) filasResumen.push(['De estos gastos, el encargado pagó de su bolsa', fmt(r.totalBolsa), 'nota']);
-    filasResumen.push(['SALDO NETO AL CIERRE DEL VIERNES (MXN)', fp(r.saldoFinal.total), 'total']);
+    filasResumen.push(['SALDO NETO AL CIERRE DE LA SEMANA (MXN)', fp(r.saldoFinal.total), 'total']);
     kv(filasResumen);
 
     // Dónde está el dinero (bloque a la derecha, como SUBTOTAL / IVA / TOTAL)
@@ -1362,14 +1430,15 @@ async function generarPdf(boton) {
     ], { left: M + CW * 0.46, ancho: CW * 0.54 - 40 });
 
     /* ---------- 2. Acumulado ---------- */
-    await seccion('Uso del dinero del jefe (acumulado al ' + dm(r.fin) + '/' + anio + ')', 22);
+    const conAp = !!ac.apertura.total;
+    await seccion('Uso del dinero del jefe (' + (ac.desde ? 'del ' + dm(ac.desde) + ' al ' : 'acumulado al ') + dm(r.fin) + '/' + anio + ')', 22);
     doc.autoTable({
       ...base, startY: y,
-      head: [['CAPITAL RECIBIDO', 'INGRESOS GENERADOS', 'GASTOS DE OPERACIÓN', 'INVERTIDO', 'POR REEMBOLSAR', 'SALDO NETO']],
-      body: [[fmt(ac.capital), fmt(ac.ing), fmt(ac.op), fmt(ac.inv), fmt(ac.saldo.pendiente), fp(ac.saldo.total)]],
+      head: [[...(conAp ? ['VIENE DEL ANTERIOR'] : []), 'CAPITAL RECIBIDO', 'INGRESOS GENERADOS', 'GASTOS DE OPERACIÓN', 'INVERTIDO', 'POR REEMBOLSAR', 'SALDO NETO']],
+      body: [[...(conAp ? [fp(ac.apertura.total)] : []), fmt(ac.capital), fmt(ac.ing), fmt(ac.op), fmt(ac.inv), fmt(ac.saldo.pendiente), fp(ac.saldo.total)]],
       styles: { ...base.styles, halign: 'center', fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { fillColor: VAL },
-      didParseCell: (c) => { if (c.section === 'body' && c.column.index === 5) { c.cell.styles.fillColor = ROJO; c.cell.styles.textColor = 255; } }
+      didParseCell: (c) => { if (c.section === 'body' && c.column.index === (conAp ? 6 : 5)) { c.cell.styles.fillColor = ROJO; c.cell.styles.textColor = 255; } }
     });
     siguiente();
 
@@ -1579,11 +1648,14 @@ document.addEventListener('click', (ev) => {
     case 'ir-hoy': S.fecha = hoyISO(); render(); break;
     case 'sem-ant': S.semanaFin = sumarDias(S.semanaFin, -7); render(); break;
     case 'sem-sig': S.semanaFin = sumarDias(S.semanaFin, 7); render(); break;
-    case 'sem-hoy': S.semanaFin = viernesDe(hoyISO()); render(); break;
+    case 'sem-hoy': S.semanaFin = finSemanaDe(hoyISO()); render(); break;
     case 'ver-dia': S.fecha = el.dataset.fecha; S.tab = 'hoy'; render(); window.scrollTo(0, 0); break;
     case 'nuevo-ingreso': formIngreso(); break;
     case 'nuevo-gasto': formGasto(); break;
     case 'nuevo-fondo': formFondo(); break;
+    case 'nuevo-periodo': if (puedeEscribir()) formPeriodo(); break;
+    case 'guardar-periodo': guardarPeriodo(el); break;
+    case 'deshacer-periodo': deshacerPeriodo(el); break;
     case 'nuevo-reembolso': formReembolso(); break;
     case 'guardar-reembolso': guardarReembolso(el); break;
     case 'editar-mov': {
@@ -1640,7 +1712,7 @@ async function iniciar() {
   let confirmados = 0;
   const timer = setTimeout(() => estadoRed('Sin señal: datos sin confirmar', true), 10000);
   const confirmar = (snap) => {
-    if (!snap.metadata.fromCache) { confirmados++; if (confirmados >= 3) { clearTimeout(timer); estadoRed('Guardado en línea'); } }
+    if (!snap.metadata.fromCache) { confirmados++; if (confirmados >= 4) { clearTimeout(timer); estadoRed('Guardado en línea'); } }
   };
   const fallo = (e) => {
     clearTimeout(timer);
@@ -1655,6 +1727,10 @@ async function iniciar() {
   db.collection('fondos').onSnapshot(snap => {
     S.fondos = snap.docs.map(d => { const x = d.data() || {}; return { ...x, id: d.id, monto: Number(x.monto) || 0, fecha: String(x.fecha || ''), pago: x.pago === 'Transferencia' ? 'Transferencia' : 'Efectivo' }; }).filter(f => f.fecha);
     S.cargado.fondos = true; confirmar(snap); refrescar();
+  }, fallo);
+  db.collection('periodos').onSnapshot(snap => {
+    S.periodos = snap.docs.map(d => ({ ...(d.data() || {}), id: d.id })).filter(p => p.inicio).sort((a, b) => a.inicio.localeCompare(b.inicio));
+    S.cargado.periodos = true; confirmar(snap); refrescar();
   }, fallo);
   db.collection('cortes').onSnapshot(snap => {
     const c = {};
